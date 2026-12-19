@@ -25,12 +25,13 @@ app.add_middleware(
         "http://localhost:3000",
         "https://edugenie-ai.vercel.app",
         "https://edugenie-ai-gold.vercel.app",
+        "https://edugenie-ai-git-main-egalasrinidhireddy7-5752s-projects.vercel.app",
+        "https://edugenie-czcf1nmt7-egalasrinidhireddy7-5752s-projects.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 app.include_router(auth.router,      prefix="/api/auth",      tags=["Authentication"])
 app.include_router(chat.router,      prefix="/api/chat",      tags=["AI Chatbot"])
 app.include_router(pdf.router,       prefix="/api/pdf",       tags=["PDF Summarizer"])
