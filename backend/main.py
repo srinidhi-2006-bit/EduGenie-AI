@@ -24,7 +24,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://localhost:3000",
         "https://edugenie-ai.vercel.app",
-        "https://edugenie-ai-gold.vercel.app/",
+        "https://edugenie-ai-gold.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
