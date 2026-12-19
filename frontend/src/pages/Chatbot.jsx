@@ -1,135 +1,158 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import toast from 'react-hot-toast'
-import { chatAPI } from '../api/client'
+import { voiceAPI } from '../api/client'
 
-const SUGGESTIONS = [
-  'Explain quantum entanglement simply',
-  'How do I solve quadratic equations?',
-  'What is Big O notation in DSA?',
-  'Explain the French Revolution',
-  'How does DNA replication work?',
-  'What is gradient descent in ML?',
-]
+export default function VoiceAssistant() {
+  const [listening, setListening] = useState(false)
+  const [transcript, setTranscript] = useState('')
+  const [response, setResponse]     = useState('')
+  const [loading, setLoading]       = useState(false)
+  const [history, setHistory]       = useState([])
+  const recRef = useRef(null)
 
-function TypingDots() {
-  return (
-    <div className="flex gap-1 items-center py-1 px-1">
-      {[0,1,2].map(i => (
-        <div key={i} className="w-2 h-2 rounded-full bg-indigo-400"
-          style={{ animation: `bounce-d 1.2s ${i*0.2}s ease-in-out infinite` }} />
-      ))}
-    </div>
-  )
-}
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+  const supported = !!SR
 
-export default function Chatbot() {
-  const [messages, setMessages] = useState([
-    { role: 'assistant', content: "Hey there! 👋 I'm **EduGenie**, your AI study companion.\n\nAsk me anything — math problems, coding doubts, history questions, science concepts — I'm here to help you understand and learn!" }
-  ])
-  const [input, setInput]   = useState('')
-  const [loading, setLoading] = useState(false)
-  const bottomRef = useRef(null)
-  const inputRef  = useRef(null)
+  const startListen = () => {
+    if (!SR) return toast.error('Speech recognition not supported. Use Chrome.')
+    const rec = new SR()
+    recRef.current = rec
+    rec.continuous = false; rec.interimResults = false; rec.lang = 'en-US'
+    rec.onresult = e => {
+      const text = e.results[0][0].transcript
+      setTranscript(text); setListening(false); askAI(text)
+    }
+    rec.onerror = () => { setListening(false); toast.error('Microphone error') }
+    rec.onend = () => setListening(false)
+    rec.start(); setListening(true)
+  }
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, loading])
+  const stopListen = () => { recRef.current?.stop(); setListening(false) }
 
-  const send = async (text) => {
-    const msg = (text || input).trim()
-    if (!msg || loading) return
-    setInput('')
-    setMessages(m => [...m, { role: 'user', content: msg }])
-    setLoading(true)
+  const speak = text => {
+    window.speechSynthesis?.cancel()
+    const u = new SpeechSynthesisUtterance(text)
+    u.rate = 0.95; u.pitch = 1.05
+    window.speechSynthesis?.speak(u)
+  }
+
+  const askAI = async text => {
+    if (!text.trim()) return
+    setLoading(true); setResponse('')
     try {
-      const history = messages.slice(-8).map(m => ({ role: m.role, content: m.content }))
-      const { data } = await chatAPI.send({ message: msg, history })
-      setMessages(m => [...m, { role: 'assistant', content: data.reply }])
-    } catch {
-      toast.error('Failed to get response. Is the backend running?')
-      setMessages(m => [...m, { role: 'assistant', content: '⚠️ Sorry, I couldn\'t reach the server. Please try again.' }])
+      const { data } = await voiceAPI.ask({ transcript: text })
+      setResponse(data.reply)
+      setHistory(h => [{ q: text, a: data.reply, time: new Date().toLocaleTimeString() }, ...h.slice(0, 9)])
+      speak(data.reply)
+      toast.success('Response ready!')
+    } catch (err) {
+      const msg = err.response?.data?.detail || 'Failed to get response'
+      toast.error(msg); setResponse('⚠️ Could not get a response. Please try again.')
     }
     setLoading(false)
-    inputRef.current?.focus()
-  }
-
-  const clearHistory = async () => {
-    try { await chatAPI.clear() } catch {}
-    setMessages([{ role: 'assistant', content: "Hey there! 👋 I'm **EduGenie**, your AI study companion. How can I help you today?" }])
-    toast.success('Chat cleared')
   }
 
   return (
-    <div className="max-w-3xl mx-auto flex flex-col" style={{ height: 'calc(100vh - 130px)' }}>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-4 flex-shrink-0">
-        <div>
-          <h2 className="text-xl font-bold text-slate-100">🤖 AI Study Chatbot</h2>
-          <p className="text-slate-500 text-sm">Ask anything — doubts, coding help, explanations</p>
-        </div>
-        <button onClick={clearHistory} className="btn-ghost text-xs">🗑 Clear</button>
+    <div className="max-w-3xl mx-auto">
+      <div className="mb-6">
+        <h2 className="text-xl font-bold text-slate-100">🎙️ Voice Assistant</h2>
+        <p className="text-slate-500 text-sm mt-1">Speak or type questions — get AI answers read aloud</p>
       </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto space-y-4 pr-1 mb-4">
-        <AnimatePresence initial={false}>
-          {messages.map((msg, i) => (
-            <motion.div key={i} initial={{ opacity:0, y:8 }} animate={{ opacity:1, y:0 }}
-              className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm flex-shrink-0 mt-0.5
-                ${msg.role === 'user' ? 'bg-indigo-500/20' : 'bg-purple-500/20'}`}>
-                {msg.role === 'user' ? '🎓' : '🤖'}
-              </div>
-              <div className={`max-w-[78%] px-4 py-3 rounded-2xl text-sm leading-relaxed
-                ${msg.role === 'user'
-                  ? 'bg-gradient-to-br from-indigo-500 to-purple-600 text-white rounded-tr-sm'
-                  : 'card rounded-tl-sm text-slate-200'}`}>
-                {msg.role === 'assistant'
-                  ? <ReactMarkdown remarkPlugins={[remarkGfm]} className="prose prose-invert prose-sm max-w-none prose-pre:bg-dark-900 prose-pre:border prose-pre:border-dark-600">{msg.content}</ReactMarkdown>
-                  : msg.content
-                }
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
+      {/* Mic + status */}
+      <div className="card p-10 text-center mb-6 relative overflow-hidden"
+        style={{ background: listening ? 'linear-gradient(135deg,#f43f5e08,#0a0b14)' : undefined }}>
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-orange-500/5 rounded-full blur-3xl" />
+        </div>
+        <div className="relative">
+          <div className="relative inline-block mb-5">
+            {listening && (
+              <motion.div
+                animate={{ scale: [1, 1.2, 1] }} transition={{ repeat: Infinity, duration: 1.2 }}
+                className="absolute inset-0 rounded-full"
+                style={{ background: '#f43f5e20', transform: 'scale(1.5)' }}
+              />
+            )}
+            <button
+              onClick={listening ? stopListen : startListen}
+              className="relative w-24 h-24 rounded-full border-2 flex items-center justify-center text-4xl transition-all duration-200"
+              style={{
+                background: listening
+                  ? 'linear-gradient(135deg,#f43f5e,#e11d48)'
+                  : 'linear-gradient(135deg,#fb923c,#ea580c)',
+                borderColor: listening ? '#f43f5e80' : '#fb923c80',
+                boxShadow: `0 0 30px ${listening ? '#f43f5e' : '#fb923c'}25`,
+              }}>
+              {listening ? '⏹' : '🎙️'}
+            </button>
+          </div>
+          <p className="text-slate-300 font-medium text-sm">
+            {loading ? '⚙️ Processing your question...' : listening ? '🔴 Listening... speak now' : '🎙️ Tap to speak'}
+          </p>
+          {!supported && (
+            <p className="text-rose-400 text-xs mt-2">⚠️ Speech recognition requires Chrome or Edge</p>
+          )}
+        </div>
+      </div>
 
-        {loading && (
-          <motion.div initial={{ opacity:0 }} animate={{ opacity:1 }} className="flex gap-3">
-            <div className="w-8 h-8 rounded-full bg-purple-500/20 flex items-center justify-center text-sm flex-shrink-0">🤖</div>
-            <div className="card px-4 py-3 rounded-2xl rounded-tl-sm"><TypingDots /></div>
+      {/* Text input fallback */}
+      <div className="card p-5 mb-5">
+        <label className="section-title">Or type your question</label>
+        <div className="flex gap-3">
+          <textarea
+            value={transcript} onChange={e => setTranscript(e.target.value)}
+            placeholder="Type your question here..."
+            className="input flex-1 resize-none" rows={2}
+            onKeyDown={e => e.key==='Enter' && !e.shiftKey && (e.preventDefault(), askAI(transcript))}
+          />
+          <button onClick={() => askAI(transcript)} disabled={loading || !transcript.trim()} className="btn-primary px-5 self-start"
+            style={{ background: 'linear-gradient(135deg,#fb923c,#ea580c)' }}>
+            {loading ? <Spinner /> : 'Ask ↗'}
+          </button>
+        </div>
+      </div>
+
+      {/* Current response */}
+      <AnimatePresence>
+        {response && (
+          <motion.div initial={{ opacity:0, y:8 }} animate={{ opacity:1, y:0 }} className="card p-5 mb-5"
+            style={{ borderColor: '#fb923c30', background: 'linear-gradient(135deg,#fb923c08,#0a0b14)' }}>
+            <div className="flex items-center justify-between mb-3">
+              <p className="section-title text-orange-400 mb-0">EduGenie Response</p>
+              <button onClick={() => speak(response)} className="text-xs px-3 py-1 rounded-lg border transition-all"
+                style={{ borderColor:'#fb923c40', color:'#fb923c', background:'#fb923c15' }}>
+                🔊 Replay
+              </button>
+            </div>
+            <p className="text-slate-300 text-sm leading-relaxed">{response}</p>
           </motion.div>
         )}
-        <div ref={bottomRef} />
-      </div>
+      </AnimatePresence>
 
-      {/* Suggestions (first message only) */}
-      {messages.length === 1 && (
-        <div className="flex flex-wrap gap-2 mb-3 flex-shrink-0">
-          {SUGGESTIONS.map(s => (
-            <button key={s} onClick={() => send(s)}
-              className="text-xs px-3 py-1.5 rounded-full bg-dark-700 border border-dark-600 text-slate-400 hover:text-indigo-300 hover:border-indigo-500/40 transition-all">
-              {s}
-            </button>
-          ))}
+      {/* History */}
+      {history.length > 0 && (
+        <div>
+          <p className="section-title">Conversation History</p>
+          <div className="space-y-2">
+            {history.map((item, i) => (
+              <motion.div key={i} initial={{ opacity:0 }} animate={{ opacity:1 }}
+                className="card p-4 text-sm">
+                <div className="flex items-start gap-2 mb-1.5">
+                  <span className="text-orange-400">🎓</span>
+                  <span className="text-slate-300 font-medium flex-1">{item.q}</span>
+                  <span className="text-slate-600 text-xs flex-shrink-0">{item.time}</span>
+                </div>
+                <div className="flex gap-2 ml-5">
+                  <span className="text-orange-400">🤖</span>
+                  <span className="text-slate-500 leading-relaxed line-clamp-2">{item.a}</span>
+                </div>
+              </motion.div>
+            ))}
+          </div>
         </div>
       )}
-
-      {/* Input */}
-      <div className="flex gap-2 flex-shrink-0">
-        <input
-          ref={inputRef}
-          value={input}
-          onChange={e => setInput(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send())}
-          placeholder="Ask anything..."
-          className="input flex-1"
-          disabled={loading}
-        />
-        <button onClick={() => send()} disabled={loading || !input.trim()} className="btn-primary px-5">
-          {loading ? <Spinner /> : '↗ Send'}
-        </button>
-      </div>
     </div>
   )
 }

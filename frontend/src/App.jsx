@@ -16,14 +16,16 @@ import VoiceAssistant from './pages/VoiceAssistant'
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth()
-  if (loading) return (
-    <div className="flex items-center justify-center min-h-screen bg-dark-900">
-      <div className="text-center">
-        <div className="text-5xl mb-4">🧞</div>
-        <div className="text-indigo-400 text-sm animate-pulse">Loading EduGenie...</div>
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-dark-900">
+        <div className="flex items-center gap-3 text-slate-400 text-sm">
+          <div className="w-4 h-4 rounded-full border-2 border-slate-600 border-t-indigo-500 animate-spin" />
+          <span>Loading workspace...</span>
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
   return user ? children : <Navigate to="/login" replace />
 }
 

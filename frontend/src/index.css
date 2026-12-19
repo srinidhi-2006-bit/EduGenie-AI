@@ -3,55 +3,72 @@
 @tailwind utilities;
 
 @layer base {
-  * { box-sizing: border-box; }
+  * {
+    box-sizing: border-box;
+  }
 
   body {
     @apply bg-dark-900 text-slate-200 font-sans antialiased;
     min-height: 100vh;
   }
 
-  ::-webkit-scrollbar        { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track  { background: #111827; }
-  ::-webkit-scrollbar-thumb  { background: #1e2d4a; border-radius: 3px; }
-  ::-webkit-scrollbar-thumb:hover { background: #6366f1; }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #111827;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1e2d4a;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #4f46e5;
+  }
 }
 
 @layer components {
   .card {
-    @apply bg-dark-800 border border-dark-600 rounded-2xl;
+    @apply bg-dark-800 border border-dark-600 rounded-xl;
   }
 
   .btn-primary {
-    @apply bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-semibold
-           px-5 py-2.5 rounded-xl hover:opacity-90 active:scale-95
-           transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed
+    @apply bg-indigo-600 hover:bg-indigo-500 text-white font-medium
+           px-5 py-2.5 rounded-lg active:scale-[0.99]
+           transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed
            flex items-center gap-2 justify-center;
   }
 
   .btn-ghost {
-    @apply border border-dark-600 text-slate-400 px-4 py-2 rounded-xl
-           hover:bg-dark-700 hover:text-slate-200 transition-all duration-150
+    @apply border border-dark-600 text-slate-300 px-4 py-2 rounded-lg
+           hover:bg-dark-700 hover:text-slate-100 transition-colors duration-150
            flex items-center gap-2;
   }
 
   .input {
-    @apply w-full bg-dark-900 border border-dark-600 text-slate-200 rounded-xl
+    @apply w-full bg-dark-900 border border-dark-600 text-slate-100 rounded-lg
            px-4 py-2.5 text-sm outline-none focus:border-indigo-500
-           placeholder-slate-600 transition-colors;
+           placeholder-slate-500 transition-colors;
   }
 
   .badge {
-    @apply text-xs font-semibold px-2.5 py-0.5 rounded-full border;
+    @apply text-xs font-medium px-2.5 py-0.5 rounded-full border;
   }
 
   .section-title {
-    @apply text-xs font-semibold uppercase tracking-widest text-slate-500 mb-3;
+    @apply text-xs font-medium uppercase tracking-wider text-slate-400 mb-3;
   }
-
-  .glow-indigo { box-shadow: 0 0 25px rgba(99,102,241,0.15); }
-  .glow-teal   { box-shadow: 0 0 25px rgba(20,184,166,0.15); }
 }
 
-@keyframes spin      { to { transform: rotate(360deg); } }
-@keyframes bounce-d  { 0%,80%,100% { transform: scale(0); } 40% { transform: scale(1); } }
-@keyframes pulse-ring { 0%,100% { opacity:.6; transform:scale(1); } 50% { opacity:1; transform:scale(1.12); } }
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes bounce-d {
+  0%, 80%, 100% { transform: scale(0); }
+  40% { transform: scale(1); }
+}
+@keyframes pulse-ring {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.12); }
+}

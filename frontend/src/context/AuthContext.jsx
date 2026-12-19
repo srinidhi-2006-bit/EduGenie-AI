@@ -8,8 +8,12 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const saved = localStorage.getItem('edugenie_user')
-    if (saved) setUser(JSON.parse(saved))
+    try {
+      const saved = localStorage.getItem('edugenie_user')
+      if (saved) setUser(JSON.parse(saved))
+    } catch {
+      localStorage.removeItem('edugenie_user')
+    }
     setLoading(false)
   }, [])
 

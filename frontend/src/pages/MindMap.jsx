@@ -8,7 +8,7 @@ function drawMindMap(canvas, mapData) {
   const H = canvas.height = canvas.offsetHeight || 500
   const ctx = canvas.getContext('2d')
   ctx.clearRect(0, 0, W, H)
-
+ 
   // Background
   ctx.fillStyle = '#0a0b14'
   ctx.fillRect(0, 0, W, H)
