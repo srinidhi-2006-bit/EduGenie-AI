@@ -1,154 +1,140 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Users, Code2, Calculator, Briefcase } from 'lucide-react'
+import { UploadCloud, FileText } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { interviewAPI } from '../api/client'
+import { pdfAPI } from '../api/client'
 
-const CATS = [
-  { id: 'hr', label: 'HR', desc: 'Behavioral & fit', color: '#8b5cf6', Icon: Users },
-  { id: 'technical', label: 'Technical', desc: 'Domain & systems', color: '#6366f1', Icon: Code2 },
-  { id: 'aptitude', label: 'Aptitude', desc: 'Logic & reasoning', color: '#14b8a6', Icon: Calculator },
-  { id: 'mock', label: 'Mock', desc: 'Scenario prompts', color: '#f59e0b', Icon: Briefcase },
-]
+export default function PDFSummarizer() {
+  const [file, setFile]         = useState(null)
+  const [dragging, setDragging] = useState(false)
+  const [loading, setLoading]   = useState(false)
+  const [result, setResult]     = useState(null)
+  const inputRef = useRef(null)
 
-const DIFF_COLOR = { easy: '#10b981', medium: '#f59e0b', hard: '#f43f5e' }
+  const handleFile = f => {
+    const allowed = ['.pdf', '.txt', '.md']
+    const ext = '.' + f.name.split('.').pop().toLowerCase()
+    if (!allowed.includes(ext)) return toast.error('Only .pdf, .txt, .md files supported')
+    if (f.size > 10 * 1024 * 1024) return toast.error('File too large (max 10MB)')
+    setFile(f)
+    setResult(null)
+  }
 
-export default function InterviewPrep() {
-  const [category, setCat] = useState('technical')
-  const [role, setRole] = useState('')
-  const [numQ, setNumQ] = useState(6)
-  const [loading, setLoading] = useState(false)
-  const [questions, setQs] = useState(null)
-  const [shown, setShown] = useState({})
+  const onDrop = e => {
+    e.preventDefault()
+    setDragging(false)
+    const f = e.dataTransfer.files[0]
+    if (f) handleFile(f)
+  }
 
-  const generate = async () => {
-    if (!role.trim()) return toast.error('Enter a job role first')
+  const analyze = async () => {
+    if (!file) return toast.error('Select a file first')
     setLoading(true)
-    setQs(null)
-    setShown({})
+    setResult(null)
     try {
-      const { data } = await interviewAPI.generate({ role, category, num_questions: numQ })
-      setQs(data.questions)
-      toast.success(`${data.questions.length} questions ready`)
+      const fd = new FormData()
+      fd.append('file', file)
+      const { data } = await pdfAPI.upload(fd)
+      setResult(data)
+      toast.success('Document analyzed')
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to generate questions')
+      toast.error(err.response?.data?.detail || 'Failed to analyze document')
     }
     setLoading(false)
   }
 
-  const catColor = CATS.find(c => c.id === category)?.color || '#6366f1'
-
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
-        <h2 className="text-xl font-semibold tracking-tight text-slate-100">Interview Prep</h2>
-        <p className="text-slate-400 text-sm mt-1">Role-specific questions with structured answers and notes</p>
+        <h2 className="text-xl font-semibold tracking-tight text-slate-100">PDF Summarizer</h2>
+        <p className="text-slate-400 text-sm mt-1">Extract concise summaries, key points, and practice questions</p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        {CATS.map(({ id, label, desc, color, Icon }) => (
-          <button
-            key={id}
-            onClick={() => setCat(id)}
-            className="card p-3.5 text-left transition-colors border"
-            style={{
-              borderColor: category === id ? `${color}60` : '#1e2d4a',
-              background: category === id ? `${color}12` : undefined,
-            }}
-          >
-            <div className="flex items-center gap-2 mb-1">
-              <Icon className="w-4 h-4" style={{ color: category === id ? color : '#94a3b8' }} />
-              <span className="text-xs font-semibold text-slate-100">{label}</span>
-            </div>
-            <div className="text-xs text-slate-400">{desc}</div>
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+      <div
+        onDragOver={e => { e.preventDefault(); setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        onClick={() => inputRef.current?.click()}
+        className={`card p-10 text-center cursor-pointer transition-colors mb-4 border ${
+          dragging ? 'border-teal-500/60 bg-teal-500/5' : 'border-dashed border-slate-700 hover:border-slate-500'
+        }`}
+      >
         <input
-          value={role}
-          onChange={e => setRole(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && generate()}
-          placeholder="Target role"
-          className="input flex-1"
+          ref={inputRef}
+          type="file"
+          accept=".pdf,.txt,.md"
+          className="hidden"
+          onChange={e => e.target.files[0] && handleFile(e.target.files[0])}
         />
-        <div className="flex items-center gap-2 bg-dark-800 border border-dark-600 rounded-lg px-3">
-          <span className="text-xs text-slate-400">Questions</span>
-          <input
-            type="number"
-            min={3}
-            max={10}
-            value={numQ}
-            onChange={e => setNumQ(+e.target.value)}
-            className="w-10 bg-transparent text-slate-200 text-sm outline-none text-center"
-          />
+        <div className="w-11 h-11 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center mx-auto mb-3 text-slate-300">
+          {file ? <FileText className="w-5 h-5 text-teal-400" /> : <UploadCloud className="w-5 h-5" />}
         </div>
-        <button
-          onClick={generate}
-          disabled={loading || !role.trim()}
-          className="btn-primary px-6 flex items-center justify-center gap-2"
-        >
-          {loading ? <><Spinner /><span>Generating...</span></> : 'Generate'}
-        </button>
+        {file ? (
+          <div>
+            <p className="text-teal-400 font-medium text-sm">{file.name}</p>
+            <p className="text-slate-400 text-xs mt-1">{(file.size / 1024).toFixed(1)} KB - click to replace</p>
+          </div>
+        ) : (
+          <div>
+            <p className="text-slate-200 font-medium text-sm">Drop a file here or click to browse</p>
+            <p className="text-slate-400 text-xs mt-1">PDF, TXT, MD - up to 10 MB</p>
+          </div>
+        )}
       </div>
+
+      <button
+        type="button"
+        onClick={analyze}
+        disabled={loading || !file}
+        className="btn-primary w-full mb-8 flex items-center justify-center gap-2"
+      >
+        {loading ? <><Spinner /><span>Analyzing document...</span></> : 'Analyze document'}
+      </button>
 
       <AnimatePresence>
-        {questions && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
-            {questions.map((q, i) => (
-              <div key={i} className="card overflow-hidden border border-slate-800">
-                <div className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs font-semibold" style={{ color: catColor }}>Q{i + 1}</span>
-                        <span
-                          className="badge text-xs capitalize"
-                          style={{
-                            background: `${DIFF_COLOR[q.difficulty] || '#6366f1'}18`,
-                            color: DIFF_COLOR[q.difficulty] || '#6366f1',
-                            borderColor: `${DIFF_COLOR[q.difficulty] || '#6366f1'}40`,
-                          }}
-                        >
-                          {q.difficulty}
-                        </span>
-                      </div>
-                      <p className="text-slate-100 text-sm leading-relaxed">{q.question}</p>
-                    </div>
-                    <button
-                      onClick={() => setShown(s => ({ ...s, [i]: !s[i] }))}
-                      className="flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border border-slate-700 text-slate-300 hover:bg-slate-800"
-                    >
-                      {shown[i] ? 'Hide' : 'Show answer'}
-                    </button>
-                  </div>
-                </div>
-                <AnimatePresence>
-                  {shown[i] && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div className="border-t border-dark-600 p-4 bg-dark-700/40 space-y-3">
-                        <div>
-                          <p className="section-title text-indigo-400">Reference answer</p>
-                          <p className="text-slate-300 text-sm leading-relaxed">{q.answer}</p>
-                        </div>
-                        <div className="p-3 rounded-lg bg-slate-900 border border-slate-800">
-                          <p className="text-slate-300 text-xs leading-relaxed">
-                            <span className="text-amber-400 font-medium">Note: </span>
-                            {q.tip}
-                          </p>
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+        {result && !result.error && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {result.difficulty && (
+                <span className="badge bg-slate-800 border-slate-700 text-slate-200">{result.difficulty}</span>
+              )}
+              {result.estimated_read_time && (
+                <span className="badge bg-slate-800 border-slate-700 text-slate-300">{result.estimated_read_time}</span>
+              )}
+              {result.topics?.map(t => (
+                <span key={t} className="badge bg-slate-800 border-slate-700 text-slate-300">{t}</span>
+              ))}
+            </div>
+
+            <div className="card p-5 border border-slate-800">
+              <p className="section-title text-teal-400">Summary</p>
+              <p className="text-slate-300 text-sm leading-relaxed">{result.summary}</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="card p-5 border border-slate-800">
+                <p className="section-title text-amber-400">Key Points</p>
+                <ol className="space-y-2">
+                  {result.key_points?.map((p, i) => (
+                    <li key={i} className="flex gap-2 text-sm">
+                      <span className="text-slate-400 font-semibold flex-shrink-0">{i + 1}.</span>
+                      <span className="text-slate-300 leading-relaxed">{p}</span>
+                    </li>
+                  ))}
+                </ol>
               </div>
-            ))}
+              <div className="card p-5 border border-slate-800">
+                <p className="section-title text-rose-400">Practice Questions</p>
+                <ol className="space-y-2">
+                  {result.important_questions?.map((q, i) => (
+                    <li key={i} className="flex gap-2 text-sm">
+                      <span className="text-slate-400 font-semibold flex-shrink-0">Q{i + 1}.</span>
+                      <span className="text-slate-300 leading-relaxed">{q}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
