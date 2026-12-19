@@ -1,29 +1,59 @@
-from fastapi import APIRouter, Depends
-from datetime import datetime
-from app.auth import get_current_user
-from app.database import get_db
-from app.models.schemas import VoiceRequest
-from app.services.ai_service import ai_service
+import httpx
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from app.config import settings
+from app.routes.auth import get_current_user  # adjust import if your auth dependency lives elsewhere
 
-router = APIRouter()
+router = APIRouter(prefix="/voice", tags=["voice"])
 
-SYSTEM = """You are EduGenie Voice Assistant — a helpful educational AI.
-Give concise plain-text answers suitable for text-to-speech. No markdown, no bullet symbols. Be friendly."""
+ALLOWED_AUDIO_TYPES = {
+    "audio/webm",
+    "audio/ogg",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/m4a",
+}
+MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25 MB
 
-@router.post("/ask")
-async def ask(payload: VoiceRequest, current_user=Depends(get_current_user)):
-    reply = await ai_service.chat(SYSTEM, payload.transcript, max_tokens=400)
-    db = get_db()
-    doc = {"user_id": str(current_user["_id"]), "transcript": payload.transcript, "reply": reply, "timestamp": datetime.utcnow().isoformat()}
-    ins = await db.voice_history.insert_one(doc)
-    return {"reply": reply, "record_id": str(ins.inserted_id)}
 
-@router.get("/history")
-async def history(current_user=Depends(get_current_user)):
-    db = get_db()
-    cursor = db.voice_history.find({"user_id": str(current_user["_id"])}, sort=[("timestamp",-1)], limit=20)
-    records = []
-    async for doc in cursor:
-        doc["_id"] = str(doc["_id"])
-        records.append(doc)
-    return {"history": records}
+@router.post("/transcribe")
+async def transcribe_audio(
+    file: UploadFile = File(...),
+    _current_user=Depends(get_current_user),
+):
+    if not settings.GROQ_API_KEY:
+        raise HTTPException(status_code=500, detail="GROQ_API_KEY is not configured")
+
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if content_type and content_type not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(status_code=400, detail=f"Unsupported audio format: {content_type}")
+
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio file")
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Audio file exceeds 25 MB limit")
+
+    filename = file.filename or "recording.webm"
+
+    async with httpx.AsyncClient(timeout=60) as client:
+        res = await client.post(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+            files={"file": (filename, audio_bytes, content_type or "audio/webm")},
+            data={"model": "whisper-large-v3-turbo"},
+        )
+
+    if res.status_code >= 400:
+        detail = "Transcription failed"
+        try:
+            err = res.json().get("error", {})
+            detail = err.get("message") or detail
+        except Exception:
+            pass
+        raise HTTPException(status_code=res.status_code, detail=detail)
+
+    payload = res.json()
+    return {"transcript": (payload.get("text") or "").strip()}

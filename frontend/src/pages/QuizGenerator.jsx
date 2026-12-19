@@ -5,20 +5,20 @@ import toast from 'react-hot-toast'
 import { quizAPI } from '../api/client'
 
 const DIFF = [
-  { id: 'easy',   label: 'Easy',   color: '#10b981' },
+  { id: 'easy', label: 'Easy', color: '#10b981' },
   { id: 'medium', label: 'Medium', color: '#f59e0b' },
-  { id: 'hard',   label: 'Hard',   color: '#f43f5e' },
+  { id: 'hard', label: 'Hard', color: '#f43f5e' },
 ]
 
 export default function QuizGenerator() {
-  const [topic, setTopic]       = useState('')
-  const [difficulty, setDiff]   = useState('medium')
-  const [numQ, setNumQ]         = useState(5)
-  const [loading, setLoading]   = useState(false)
-  const [quiz, setQuiz]         = useState(null)
-  const [quizId, setQuizId]     = useState(null)
-  const [answers, setAnswers]   = useState({})
-  const [result, setResult]     = useState(null)
+  const [topic, setTopic] = useState('')
+  const [difficulty, setDiff] = useState('medium')
+  const [numQ, setNumQ] = useState(5)
+  const [loading, setLoading] = useState(false)
+  const [quiz, setQuiz] = useState(null)
+  const [quizId, setQuizId] = useState(null)
+  const [answers, setAnswers] = useState({})
+  const [result, setResult] = useState(null)
   const [timeLeft, setTimeLeft] = useState(null)
   const timerRef = useRef(null)
 
@@ -33,7 +33,10 @@ export default function QuizGenerator() {
 
   const generate = async () => {
     if (!topic.trim()) return toast.error('Enter a topic first')
-    setLoading(true); setQuiz(null); setResult(null); setAnswers({})
+    setLoading(true)
+    setQuiz(null)
+    setResult(null)
+    setAnswers({})
     try {
       const { data } = await quizAPI.generate({ topic, difficulty, num_questions: numQ })
       setQuiz(data.questions)
@@ -47,7 +50,8 @@ export default function QuizGenerator() {
   }
 
   const submitQuiz = async () => {
-    clearTimeout(timerRef.current); setTimeLeft(null)
+    clearTimeout(timerRef.current)
+    setTimeLeft(null)
     const userAnswers = quiz.map((_, i) => answers[i] ?? -1)
     try {
       const { data } = await quizAPI.submit({ quiz_id: quizId, answers: userAnswers })
@@ -57,9 +61,14 @@ export default function QuizGenerator() {
     }
   }
 
-  const reset = () => { setQuiz(null); setResult(null); setAnswers({}); setTopic('') }
+  const reset = () => {
+    setQuiz(null)
+    setResult(null)
+    setAnswers({})
+    setTopic('')
+  }
+
   const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-  const diffColor = DIFF.find(d => d.id === difficulty)?.color || '#6366f1'
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -69,7 +78,11 @@ export default function QuizGenerator() {
       </div>
 
       {!quiz && (
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="card p-6 mb-6 border border-slate-800">
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="card p-6 mb-6 border border-slate-800"
+        >
           <div className="space-y-5">
             <div>
               <label className="section-title">Topic</label>
@@ -77,7 +90,7 @@ export default function QuizGenerator() {
                 value={topic}
                 onChange={e => setTopic(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && generate()}
-                placeholder="e.g. Photosynthesis, Python basics, Newton's Laws"
+                placeholder="Enter a topic"
                 className="input"
               />
             </div>
@@ -116,7 +129,11 @@ export default function QuizGenerator() {
                 </div>
               </div>
             </div>
-            <button onClick={generate} disabled={loading || !topic.trim()} className="btn-primary w-full flex items-center justify-center gap-2">
+            <button
+              onClick={generate}
+              disabled={loading || !topic.trim()}
+              className="btn-primary w-full flex items-center justify-center gap-2"
+            >
               {loading ? <><Spinner /><span>Generating...</span></> : `Generate ${numQ} questions`}
             </button>
           </div>

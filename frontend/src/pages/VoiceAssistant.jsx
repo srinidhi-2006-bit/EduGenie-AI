@@ -11,36 +11,98 @@ export default function VoiceAssistant() {
   const [loading, setLoading]       = useState(false)
   const [history, setHistory]       = useState([])
   const recRef = useRef(null)
+  const modeRef = useRef(null) // 'sr' | 'media'
+  const chunksRef = useRef([])
 
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-  const supported = !!SR
+  const SR = typeof window !== 'undefined'
+    ? (window.SpeechRecognition || window.webkitSpeechRecognition)
+    : null
 
-  const startListen = () => {
-    if (!SR) return toast.error('Speech recognition requires Chrome or Edge')
-    const rec = new SR()
-    recRef.current = rec
-    rec.continuous = false; rec.interimResults = false; rec.lang = 'en-US'
-    rec.onresult = e => {
-      const text = e.results[0][0].transcript
-      setTranscript(text); setListening(false); askAI(text)
+  const startListen = async () => {
+    if (SR) {
+      modeRef.current = 'sr'
+      const rec = new SR()
+      recRef.current = rec
+      rec.continuous = false
+      rec.interimResults = false
+      rec.lang = 'en-US'
+      rec.onresult = e => {
+        const text = e.results[0][0].transcript
+        setTranscript(text)
+        setListening(false)
+        askAI(text)
+      }
+      rec.onerror = () => {
+        setListening(false)
+        toast.error('Microphone error')
+      }
+      rec.onend = () => setListening(false)
+      rec.start()
+      setListening(true)
+      return
     }
-    rec.onerror = () => { setListening(false); toast.error('Microphone error') }
-    rec.onend = () => setListening(false)
-    rec.start(); setListening(true)
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      return toast.error('Audio recording is not available here. Type your question below.')
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const recorder = new MediaRecorder(stream)
+      chunksRef.current = []
+      modeRef.current = 'media'
+      recRef.current = recorder
+
+      recorder.ondataavailable = e => {
+        if (e.data.size > 0) chunksRef.current.push(e.data)
+      }
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop())
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
+        if (!blob.size) return
+        setLoading(true)
+        try {
+          const fd = new FormData()
+          fd.append('file', blob, 'recording.webm')
+          const { data } = await voiceAPI.transcribe(fd)
+          const text = data.transcript || ''
+          setTranscript(text)
+          if (text) await askAI(text)
+          else toast.error('No speech detected')
+        } catch {
+          toast.error('Transcription failed. Type your question below.')
+        }
+        setLoading(false)
+      }
+
+      recorder.start()
+      setListening(true)
+    } catch {
+      toast.error('Microphone permission denied')
+    }
   }
 
-  const stopListen = () => { recRef.current?.stop(); setListening(false) }
+  const stopListen = () => {
+    if (modeRef.current === 'sr') {
+      recRef.current?.stop()
+    } else if (modeRef.current === 'media' && recRef.current?.state !== 'inactive') {
+      recRef.current?.stop()
+    }
+    setListening(false)
+  }
 
   const speak = text => {
     window.speechSynthesis?.cancel()
     const u = new SpeechSynthesisUtterance(text)
-    u.rate = 0.95; u.pitch = 1.0
+    u.rate = 0.95
+    u.pitch = 1.0
     window.speechSynthesis?.speak(u)
   }
 
   const askAI = async text => {
     if (!text.trim()) return
-    setLoading(true); setResponse('')
+    setLoading(true)
+    setResponse('')
     try {
       const { data } = await voiceAPI.ask({ transcript: text })
       setResponse(data.reply)
@@ -76,9 +138,9 @@ export default function VoiceAssistant() {
         <p className="text-slate-200 font-medium text-sm">
           {loading ? 'Processing...' : listening ? 'Listening' : 'Press to speak'}
         </p>
-        {!supported && (
-          <p className="text-rose-400 text-xs mt-2">Browser speech recognition requires Chrome or Edge</p>
-        )}
+        <p className="text-slate-500 text-xs mt-1.5">
+          Uses browser speech recognition when supported, with audio upload fallback
+        </p>
       </div>
 
       <div className="card p-5 mb-5 border border-slate-800">
@@ -87,7 +149,7 @@ export default function VoiceAssistant() {
           <textarea
             value={transcript}
             onChange={e => setTranscript(e.target.value)}
-            placeholder="Type your question..."
+            placeholder="Enter a question"
             className="input flex-1 resize-none"
             rows={2}
             onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), askAI(transcript))}

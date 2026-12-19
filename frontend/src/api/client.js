@@ -63,8 +63,9 @@ export const plannerAPI = {
 }
 
 export const voiceAPI = {
-  ask:     d => API.post('/voice/ask', d),
-  history: ()=> API.get('/voice/history'),
+  ask:        d  => API.post('/voice/ask', d),
+  transcribe: fd => API.post('/voice/transcribe', fd, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  history:    () => API.get('/voice/history'),
 }
 
 export default API

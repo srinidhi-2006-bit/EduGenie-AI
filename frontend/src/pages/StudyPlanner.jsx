@@ -5,25 +5,27 @@ import toast from 'react-hot-toast'
 import { plannerAPI } from '../api/client'
 
 const TYPE_META = {
-  learn:    { Icon: BookOpen,       color: '#6366f1', label: 'Learn' },
-  revise:   { Icon: RotateCcw,      color: '#14b8a6', label: 'Revise' },
-  practice: { Icon: PenTool,        color: '#f59e0b', label: 'Practice' },
-  test:     { Icon: ClipboardCheck, color: '#f43f5e', label: 'Test' },
+  learn: { Icon: BookOpen, color: '#6366f1', label: 'Learn' },
+  revise: { Icon: RotateCcw, color: '#14b8a6', label: 'Revise' },
+  practice: { Icon: PenTool, color: '#f59e0b', label: 'Practice' },
+  test: { Icon: ClipboardCheck, color: '#f43f5e', label: 'Test' },
 }
 
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced']
 
 export default function StudyPlanner() {
-  const [form, setForm]     = useState({ subject: '', exam_date: '', hours_per_day: 3, current_level: 'Beginner' })
-  const [loading, setLoad]    = useState(false)
-  const [plan, setPlan]       = useState(null)
+  const [form, setForm] = useState({ subject: '', exam_date: '', hours_per_day: 3, current_level: 'Beginner' })
+  const [loading, setLoad] = useState(false)
+  const [plan, setPlan] = useState(null)
   const [checked, setChecked] = useState({})
 
   const today = new Date().toISOString().split('T')[0]
 
   const generate = async () => {
     if (!form.subject.trim()) return toast.error('Enter a subject or goal first')
-    setLoad(true); setPlan(null); setChecked({})
+    setLoad(true)
+    setPlan(null)
+    setChecked({})
     try {
       const { data } = await plannerAPI.generate({ ...form, hours_per_day: +form.hours_per_day })
       setPlan(data)
@@ -52,7 +54,7 @@ export default function StudyPlanner() {
             <input
               value={form.subject}
               onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
-              placeholder="e.g. Data Structures, Physics, IELTS"
+              placeholder="Subject or goal"
               className="input"
             />
           </div>
@@ -105,7 +107,11 @@ export default function StudyPlanner() {
             </div>
           </div>
         </div>
-        <button onClick={generate} disabled={loading || !form.subject.trim()} className="btn-primary w-full flex items-center justify-center gap-2">
+        <button
+          onClick={generate}
+          disabled={loading || !form.subject.trim()}
+          className="btn-primary w-full flex items-center justify-center gap-2"
+        >
           {loading ? <><Spinner /><span>Generating plan...</span></> : 'Generate study plan'}
         </button>
       </div>
@@ -147,7 +153,10 @@ export default function StudyPlanner() {
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {day.tasks?.map((t, ti) => (
-                              <span key={ti} className="text-xs text-slate-400 bg-dark-900 px-2 py-0.5 rounded border border-dark-600">
+                              <span
+                                key={ti}
+                                className="text-xs text-slate-400 bg-dark-900 px-2 py-0.5 rounded border border-dark-600"
+                              >
                                 {t}
                               </span>
                             ))}

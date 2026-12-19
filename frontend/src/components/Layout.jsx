@@ -42,35 +42,29 @@ export default function Layout() {
     <div className="flex h-screen overflow-hidden bg-dark-900">
       {/* Sidebar */}
       <motion.aside
-        animate={{ width: collapsed ? 68 : 240 }}
+        animate={{ width: collapsed ? 0 : 240 }}
         transition={{ duration: 0.2, ease: 'easeInOut' }}
         className="flex flex-col bg-dark-800 border-r border-dark-600 flex-shrink-0 overflow-hidden"
       >
-        {/* Logo */}
-        <div className="flex items-center gap-3 px-4 py-4 border-b border-dark-600">
+        <div className="flex items-center gap-3 px-4 py-4 border-b border-dark-600 min-w-[240px]">
           <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0">
             <GraduationCap className="w-5 h-5" />
           </div>
-          <AnimatePresence>
-            {!collapsed && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="min-w-0">
-                <div className="text-sm font-semibold text-slate-100 leading-tight truncate">EduGenie AI</div>
-                <div className="text-xs text-slate-400 truncate">Learning workspace</div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-100 leading-tight truncate">EduGenie AI</div>
+            <div className="text-xs text-slate-400 truncate">Learning workspace</div>
+          </div>
           <button
-            onClick={() => setCollapsed(c => !c)}
+            onClick={() => setCollapsed(true)}
             className="ml-auto text-slate-400 hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-dark-700 flex-shrink-0"
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
           >
-            {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+            <PanelLeftClose className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Nav */}
-        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-1">
+        <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-1 min-w-[240px]">
           {NAV.map(({ to, Icon, label, color }) => (
             <NavLink
               key={to}
@@ -86,61 +80,58 @@ export default function Layout() {
             >
               {({ isActive }) => (
                 <>
-                  <Icon
-                    className="w-4 h-4 flex-shrink-0"
-                    style={{ color: isActive ? color : '#94a3b8' }}
-                  />
-                  <AnimatePresence>
-                    {!collapsed && (
-                      <motion.span
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="text-sm font-medium truncate"
-                        style={{ color: isActive ? '#f1f5f9' : '#94a3b8' }}
-                      >
-                        {label}
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
+                  <Icon className="w-4 h-4 flex-shrink-0" style={{ color: isActive ? color : '#94a3b8' }} />
+                  <span
+                    className="text-sm font-medium truncate"
+                    style={{ color: isActive ? '#f1f5f9' : '#94a3b8' }}
+                  >
+                    {label}
+                  </span>
                 </>
               )}
             </NavLink>
           ))}
         </nav>
 
-        {/* User */}
-        <div className="border-t border-dark-600 p-3">
+        <div className="border-t border-dark-600 p-3 min-w-[240px]">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-slate-700 text-slate-100 border border-slate-600 flex items-center justify-center text-xs font-semibold flex-shrink-0">
               {initial}
             </div>
-            <AnimatePresence>
-              {!collapsed && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 min-w-0">
-                  <div className="text-xs font-medium text-slate-200 truncate">{user?.name || 'Student'}</div>
-                  <div className="text-xs text-slate-400 truncate">{user?.email}</div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-            {!collapsed && (
-              <button
-                onClick={logout}
-                className="text-slate-400 hover:text-rose-400 transition-colors p-1.5 rounded-lg hover:bg-dark-700 flex-shrink-0"
-                title="Sign out"
-                aria-label="Sign out"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            )}
+            <div className="flex-1 min-w-0">
+              <div className="text-xs font-medium text-slate-200 truncate">{user?.name || 'Student'}</div>
+              <div className="text-xs text-slate-400 truncate">{user?.email}</div>
+            </div>
+            <button
+              onClick={logout}
+              className="text-slate-400 hover:text-rose-400 transition-colors p-1.5 rounded-lg hover:bg-dark-700 flex-shrink-0"
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </motion.aside>
 
       {/* Main */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Topbar */}
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <header className="bg-dark-800/90 backdrop-blur border-b border-dark-600 px-6 py-3 flex items-center gap-3 flex-shrink-0">
+          <AnimatePresence initial={false}>
+            {collapsed && (
+              <motion.button
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setCollapsed(false)}
+                className="text-slate-300 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-dark-700 border border-dark-600"
+                title="Expand sidebar"
+                aria-label="Expand sidebar"
+              >
+                <PanelLeftOpen className="w-4 h-4" />
+              </motion.button>
+            )}
+          </AnimatePresence>
           <ActiveIcon className="w-4 h-4 text-slate-300" />
           <h1 className="text-sm font-semibold text-slate-100">{activeLabel}</h1>
           <div className="ml-auto flex items-center gap-2">
@@ -151,7 +142,6 @@ export default function Layout() {
           </div>
         </header>
 
-        {/* Page content */}
         <main className="flex-1 overflow-y-auto p-6">
           <motion.div
             key={location.pathname}

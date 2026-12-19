@@ -5,25 +5,27 @@ import toast from 'react-hot-toast'
 import { interviewAPI } from '../api/client'
 
 const CATS = [
-  { id: 'hr',        label: 'HR',        desc: 'Behavioral & fit',   color: '#8b5cf6', Icon: Users },
-  { id: 'technical', label: 'Technical', desc: 'Domain & systems',   color: '#6366f1', Icon: Code2 },
-  { id: 'aptitude',  label: 'Aptitude',  desc: 'Logic & reasoning',  color: '#14b8a6', Icon: Calculator },
-  { id: 'mock',      label: 'Mock',      desc: 'Scenario prompts',   color: '#f59e0b', Icon: Briefcase },
+  { id: 'hr', label: 'HR', desc: 'Behavioral & fit', color: '#8b5cf6', Icon: Users },
+  { id: 'technical', label: 'Technical', desc: 'Domain & systems', color: '#6366f1', Icon: Code2 },
+  { id: 'aptitude', label: 'Aptitude', desc: 'Logic & reasoning', color: '#14b8a6', Icon: Calculator },
+  { id: 'mock', label: 'Mock', desc: 'Scenario prompts', color: '#f59e0b', Icon: Briefcase },
 ]
 
 const DIFF_COLOR = { easy: '#10b981', medium: '#f59e0b', hard: '#f43f5e' }
 
 export default function InterviewPrep() {
-  const [category, setCat]    = useState('technical')
-  const [role, setRole]       = useState('')
-  const [numQ, setNumQ]       = useState(6)
+  const [category, setCat] = useState('technical')
+  const [role, setRole] = useState('')
+  const [numQ, setNumQ] = useState(6)
   const [loading, setLoading] = useState(false)
-  const [questions, setQs]    = useState(null)
-  const [shown, setShown]     = useState({})
+  const [questions, setQs] = useState(null)
+  const [shown, setShown] = useState({})
 
   const generate = async () => {
     if (!role.trim()) return toast.error('Enter a job role first')
-    setLoading(true); setQs(null); setShown({})
+    setLoading(true)
+    setQs(null)
+    setShown({})
     try {
       const { data } = await interviewAPI.generate({ role, category, num_questions: numQ })
       setQs(data.questions)
@@ -68,7 +70,7 @@ export default function InterviewPrep() {
           value={role}
           onChange={e => setRole(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && generate()}
-          placeholder="Target role (e.g. Backend Engineer, Data Analyst)"
+          placeholder="Target role"
           className="input flex-1"
         />
         <div className="flex items-center gap-2 bg-dark-800 border border-dark-600 rounded-lg px-3">
@@ -82,7 +84,11 @@ export default function InterviewPrep() {
             className="w-10 bg-transparent text-slate-200 text-sm outline-none text-center"
           />
         </div>
-        <button onClick={generate} disabled={loading || !role.trim()} className="btn-primary px-6 flex items-center justify-center gap-2">
+        <button
+          onClick={generate}
+          disabled={loading || !role.trim()}
+          className="btn-primary px-6 flex items-center justify-center gap-2"
+        >
           {loading ? <><Spinner /><span>Generating...</span></> : 'Generate'}
         </button>
       </div>
