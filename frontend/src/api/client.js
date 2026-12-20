@@ -26,40 +26,40 @@ API.interceptors.response.use(
 export const authAPI = {
   register: d => API.post('/auth/register', d),
   login:    d => API.post('/auth/login', d),
-  me:       ()=> API.get('/auth/me'),
+  me:       () => API.get('/auth/me'),
 }
 
 export const chatAPI = {
   send:    d => API.post('/chat/send', d),
-  history: ()=> API.get('/chat/history'),
-  clear:   ()=> API.delete('/chat/history'),
+  history: () => API.get('/chat/history'),
+  clear:   () => API.delete('/chat/history'),
 }
 
 export const pdfAPI = {
   upload:  fd => API.post('/pdf/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } }),
-  history: ()=> API.get('/pdf/history'),
+  history: () => API.get('/pdf/history'),
   delete:  id => API.delete(`/pdf/${id}`),
 }
 
 export const quizAPI = {
   generate: d => API.post('/quiz/generate', d),
   submit:   d => API.post('/quiz/submit', d),
-  history:  ()=> API.get('/quiz/history'),
+  history:  () => API.get('/quiz/history'),
 }
 
 export const interviewAPI = {
   generate: d => API.post('/interview/generate', d),
-  history:  ()=> API.get('/interview/history'),
+  history:  () => API.get('/interview/history'),
 }
 
 export const mindmapAPI = {
   generate: d => API.post('/mindmap/generate', d),
-  history:  ()=> API.get('/mindmap/history'),
+  history:  () => API.get('/mindmap/history'),
 }
 
 export const plannerAPI = {
   generate: d => API.post('/planner/generate', d),
-  history:  ()=> API.get('/planner/history'),
+  history:  () => API.get('/planner/history'),
 }
 
 export const voiceAPI = {

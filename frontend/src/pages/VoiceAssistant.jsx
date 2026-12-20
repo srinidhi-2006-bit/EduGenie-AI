@@ -10,15 +10,27 @@ export default function VoiceAssistant() {
   const [response, setResponse]     = useState('')
   const [loading, setLoading]       = useState(false)
   const [history, setHistory]       = useState([])
-  const recRef = useRef(null)
-  const modeRef = useRef(null) // 'sr' | 'media'
+
+  const recRef    = useRef(null)
+  const modeRef   = useRef(null)
   const chunksRef = useRef([])
 
-  const SR = typeof window !== 'undefined'
-    ? (window.SpeechRecognition || window.webkitSpeechRecognition)
-    : null
+  const SR =
+    typeof window !== 'undefined'
+      ? window.SpeechRecognition || window.webkitSpeechRecognition
+      : null
+
+  const getAudioExtension = mimeType => {
+    const clean = (mimeType || '').toLowerCase()
+    if (clean.includes('mp4') || clean.includes('m4a')) return 'mp4'
+    if (clean.includes('ogg')) return 'ogg'
+    if (clean.includes('wav')) return 'wav'
+    return 'webm'
+  }
 
   const startListen = async () => {
+    if (loading) return
+
     if (SR) {
       modeRef.current = 'sr'
       const rec = new SR()
@@ -26,24 +38,27 @@ export default function VoiceAssistant() {
       rec.continuous = false
       rec.interimResults = false
       rec.lang = 'en-US'
+
       rec.onresult = e => {
-        const text = e.results[0][0].transcript
+        const text = e.results?.[0]?.[0]?.transcript || ''
         setTranscript(text)
         setListening(false)
-        askAI(text)
+        if (text.trim()) askAI(text)
       }
       rec.onerror = () => {
         setListening(false)
         toast.error('Microphone error')
       }
       rec.onend = () => setListening(false)
+
       rec.start()
       setListening(true)
       return
     }
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      return toast.error('Audio recording is not available here. Type your question below.')
+      toast.error('Audio recording is not available here. Type your question below.')
+      return
     }
 
     try {
@@ -56,21 +71,28 @@ export default function VoiceAssistant() {
       recorder.ondataavailable = e => {
         if (e.data.size > 0) chunksRef.current.push(e.data)
       }
+
       recorder.onstop = async () => {
         stream.getTracks().forEach(t => t.stop())
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
+        const mimeType = recorder.mimeType || 'audio/webm'
+        const ext = getAudioExtension(mimeType)
+        const blob = new Blob(chunksRef.current, { type: mimeType })
         if (!blob.size) return
+
         setLoading(true)
         try {
           const fd = new FormData()
-          fd.append('file', blob, 'recording.webm')
+          fd.append('file', blob, `recording.${ext}`)
           const { data } = await voiceAPI.transcribe(fd)
-          const text = data.transcript || ''
+          const text = (data?.transcript || '').trim()
           setTranscript(text)
-          if (text) await askAI(text)
-          else toast.error('No speech detected')
-        } catch {
-          toast.error('Transcription failed. Type your question below.')
+          if (text) {
+            await askAI(text)
+          } else {
+            toast.error('No speech detected')
+          }
+        } catch (err) {
+          toast.error(err.response?.data?.detail || 'Transcription failed. Type your question below.')
         }
         setLoading(false)
       }
@@ -92,21 +114,26 @@ export default function VoiceAssistant() {
   }
 
   const speak = text => {
-    window.speechSynthesis?.cancel()
+    if (!window.speechSynthesis) return
+    window.speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(text)
     u.rate = 0.95
     u.pitch = 1.0
-    window.speechSynthesis?.speak(u)
+    window.speechSynthesis.speak(u)
   }
 
   const askAI = async text => {
-    if (!text.trim()) return
+    const clean = text.trim()
+    if (!clean) return
     setLoading(true)
     setResponse('')
     try {
-      const { data } = await voiceAPI.ask({ transcript: text })
+      const { data } = await voiceAPI.ask({ transcript: clean })
       setResponse(data.reply)
-      setHistory(h => [{ q: text, a: data.reply, time: new Date().toLocaleTimeString() }, ...h.slice(0, 9)])
+      setHistory(h => [
+        { q: clean, a: data.reply, time: new Date().toLocaleTimeString() },
+        ...h.slice(0, 9),
+      ])
       speak(data.reply)
     } catch (err) {
       const msg = err.response?.data?.detail || 'Failed to get response'
@@ -125,6 +152,7 @@ export default function VoiceAssistant() {
 
       <div className="card p-10 text-center mb-6 border border-slate-800">
         <button
+          type="button"
           onClick={listening ? stopListen : startListen}
           className={`w-20 h-20 rounded-full border flex items-center justify-center mx-auto mb-4 transition-colors ${
             listening
@@ -139,7 +167,7 @@ export default function VoiceAssistant() {
           {loading ? 'Processing...' : listening ? 'Listening' : 'Press to speak'}
         </p>
         <p className="text-slate-500 text-xs mt-1.5">
-          Uses browser speech recognition when supported, with audio upload fallback
+          Uses browser speech recognition when available, with audio upload transcription fallback
         </p>
       </div>
 
@@ -155,6 +183,7 @@ export default function VoiceAssistant() {
             onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), askAI(transcript))}
           />
           <button
+            type="button"
             onClick={() => askAI(transcript)}
             disabled={loading || !transcript.trim()}
             className="btn-primary px-5 self-start inline-flex items-center gap-1.5"
@@ -166,10 +195,15 @@ export default function VoiceAssistant() {
 
       <AnimatePresence>
         {response && (
-          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="card p-5 mb-5 border border-slate-800">
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="card p-5 mb-5 border border-slate-800"
+          >
             <div className="flex items-center justify-between mb-3">
               <p className="section-title text-slate-300 mb-0">Response</p>
               <button
+                type="button"
                 onClick={() => speak(response)}
                 className="text-xs px-3 py-1 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 inline-flex items-center gap-1.5"
               >

@@ -1,4 +1,5 @@
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   MessageSquare,
@@ -8,132 +9,100 @@ import {
   Network,
   Calendar,
   Mic,
-  Layers,
-  BookOpen,
-  Globe,
   ArrowRight,
-  Lightbulb,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { chatAPI, pdfAPI, quizAPI, interviewAPI, mindmapAPI, plannerAPI, voiceAPI } from '../api/client'
 
 const MODULES = [
-  { to: '/chatbot',   Icon: MessageSquare, title: 'AI Chatbot',      desc: 'Ask doubts and get clear explanations',       color: '#8b5cf6', badge: 'Core' },
-  { to: '/pdf',       Icon: FileText,      title: 'PDF Summarizer',  desc: 'Upload documents and extract key points',     color: '#14b8a6', badge: 'Docs' },
-  { to: '/quiz',      Icon: CheckSquare,   title: 'Quiz Generator',  desc: 'Practice MCQs with scoring and notes',        color: '#f59e0b', badge: 'Practice' },
-  { to: '/interview', Icon: Briefcase,     title: 'Interview Prep',  desc: 'HR, technical, and aptitude question sets',   color: '#f43f5e', badge: 'Career' },
-  { to: '/mindmap',   Icon: Network,       title: 'Mind Map',        desc: 'Map concepts and topic relationships',        color: '#10b981', badge: 'Visual' },
-  { to: '/planner',   Icon: Calendar,      title: 'Study Planner',   desc: 'Build structured daily revision schedules',   color: '#a78bfa', badge: 'Schedule' },
-  { to: '/voice',     Icon: Mic,           title: 'Voice Assistant', desc: 'Hands-free spoken study sessions',            color: '#fb923c', badge: 'Audio' },
-]
-
-const STATS = [
-  { label: 'AI Modules',  value: '8',   Icon: Layers,      color: '#6366f1' },
-  { label: 'Subjects',    value: 'All', Icon: BookOpen,    color: '#14b8a6' },
-  { label: 'Quiz Levels', value: '3',   Icon: CheckSquare, color: '#f59e0b' },
-  { label: 'Languages',   value: '10+', Icon: Globe,       color: '#10b981' },
+  { to: '/chatbot',   title: 'AI Chatbot',      desc: 'Interactive Q&A and concept explanations', Icon: MessageSquare, color: '#8b5cf6' },
+  { to: '/pdf',       title: 'PDF Summarizer',  desc: 'Summaries, key points, and study questions', Icon: FileText, color: '#14b8a6' },
+  { to: '/quiz',      title: 'Quiz Generator',  desc: 'Timed multiple-choice sets with scoring', Icon: CheckSquare, color: '#f59e0b' },
+  { to: '/interview', title: 'Interview Prep',  desc: 'Role-specific questions and structured notes', Icon: Briefcase, color: '#f43f5e' },
+  { to: '/mindmap',   title: 'Mind Map',        desc: 'Visual topic hierarchies and PNG export', Icon: Network, color: '#10b981' },
+  { to: '/planner',   title: 'Study Planner',   desc: '7-day schedules tailored to exam dates', Icon: Calendar, color: '#a78bfa' },
+  { to: '/voice',     title: 'Voice Assistant', desc: 'Speech input, transcription fallback, and TTS', Icon: Mic, color: '#fb923c' },
 ]
 
 export default function Dashboard() {
   const { user } = useAuth()
-  const navigate = useNavigate()
-  const firstName = user?.name?.split(' ')[0] || 'Student'
+  const [counts, setCounts] = useState({
+    chats: 0,
+    pdfs: 0,
+    quizzes: 0,
+    interviews: 0,
+    mindmaps: 0,
+    plans: 0,
+    voices: 0,
+  })
+
+  useEffect(() => {
+    Promise.allSettled([
+      chatAPI.history(),
+      pdfAPI.history(),
+      quizAPI.history(),
+      interviewAPI.history(),
+      mindmapAPI.history(),
+      plannerAPI.history(),
+      voiceAPI.history(),
+    ]).then(([c, p, q, i, m, pl, v]) => {
+      const len = res => (res.status === 'fulfilled' && Array.isArray(res.value?.data?.items) ? res.value.data.items.length : 0)
+      const msgLen = c.status === 'fulfilled' && Array.isArray(c.value?.data?.messages) ? c.value.data.messages.length : len(c)
+      setCounts({
+        chats: msgLen,
+        pdfs: len(p),
+        quizzes: len(q),
+        interviews: len(i),
+        mindmaps: len(m),
+        plans: len(pl),
+        voices: len(v),
+      })
+    })
+  }, [])
+
+  const totalActivity = Object.values(counts).reduce((a, b) => a + b, 0)
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* Hero */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <div className="card p-6 border border-slate-800">
-          <h2 className="text-xl font-semibold tracking-tight text-slate-100 mb-1.5">
-            Welcome back, {firstName}
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight text-slate-100">
+            Welcome back{user?.name ? `, ${user.name}` : ''}
           </h2>
-          <p className="text-slate-400 text-sm leading-relaxed max-w-2xl">
-            Select a module below to review notes, generate practice quizzes, prepare for interviews, or organize study plans.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <button
-              onClick={() => navigate('/chatbot')}
-              className="btn-primary text-sm inline-flex items-center gap-2"
-            >
-              <MessageSquare className="w-4 h-4" />
-              <span>Open AI Chatbot</span>
-            </button>
-            <button
-              onClick={() => navigate('/quiz')}
-              className="btn-ghost text-sm inline-flex items-center gap-2"
-            >
-              <CheckSquare className="w-4 h-4" />
-              <span>Start a Quiz</span>
-            </button>
-          </div>
+          <p className="text-slate-400 text-sm mt-1">Select a workspace module to continue</p>
         </div>
-      </motion.div>
+        <div className="card px-4 py-2.5 border border-slate-800 flex items-center gap-3 self-start">
+          <span className="text-xs text-slate-400">Saved items</span>
+          <span className="text-sm font-semibold tabular-nums text-slate-100">{totalActivity}</span>
+        </div>
+      </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {STATS.map(({ label, value, Icon, color }, i) => (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {MODULES.map(({ to, title, desc, Icon, color }, idx) => (
           <motion.div
-            key={label}
-            initial={{ opacity: 0, y: 8 }}
+            key={to}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.04 }}
-            className="card p-4 border border-slate-800"
+            transition={{ delay: idx * 0.03 }}
           >
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-medium text-slate-400">{label}</span>
-              <Icon className="w-4 h-4" style={{ color }} />
-            </div>
-            <div className="text-2xl font-semibold tabular-nums text-slate-100">{value}</div>
+            <Link
+              to={to}
+              className="card p-5 border border-slate-800 hover:border-slate-600 transition-colors flex flex-col h-full group"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div
+                  className="w-9 h-9 rounded-lg flex items-center justify-center border"
+                  style={{ background: `${color}18`, borderColor: `${color}35` }}
+                >
+                  <Icon className="w-4 h-4" style={{ color }} />
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-slate-200 transition-colors" />
+              </div>
+              <div className="text-sm font-semibold text-slate-100 mb-1">{title}</div>
+              <p className="text-xs text-slate-400 leading-relaxed">{desc}</p>
+            </Link>
           </motion.div>
         ))}
-      </div>
-
-      {/* Modules grid */}
-      <div>
-        <p className="section-title mb-3">Modules</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {MODULES.map(({ to, Icon, title, desc, color, badge }, i) => (
-            <motion.div
-              key={to}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.04 }}
-              onClick={() => navigate(to)}
-              className="card p-4 cursor-pointer border border-slate-800 hover:border-slate-700 transition-colors group"
-            >
-              <div className="flex items-start gap-3.5">
-                <div
-                  className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
-                  style={{ background: `${color}18`, border: `1px solid ${color}33` }}
-                >
-                  <Icon className="w-5 h-5" style={{ color }} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-sm font-semibold text-slate-100">{title}</span>
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/70">
-                      {badge}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">{desc}</p>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition-colors mt-1 flex-shrink-0" />
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </div>
-
-      {/* Workflow note */}
-      <div className="card p-4 border border-slate-800 flex items-start gap-3.5">
-        <div className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center flex-shrink-0 mt-0.5">
-          <Lightbulb className="w-4 h-4 text-amber-400" />
-        </div>
-        <div>
-          <div className="text-sm font-medium text-slate-100 mb-0.5">Recommended workflow</div>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Summarize lecture notes in <span className="text-slate-200 font-medium">PDF Summarizer</span>, test recall in <span className="text-slate-200 font-medium">Quiz Generator</span>, then clarify missed concepts in <span className="text-slate-200 font-medium">AI Chatbot</span>.
-          </p>
-        </div>
       </div>
     </div>
   )

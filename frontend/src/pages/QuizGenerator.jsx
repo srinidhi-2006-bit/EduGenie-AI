@@ -101,6 +101,7 @@ export default function QuizGenerator() {
                   {DIFF.map(d => (
                     <button
                       key={d.id}
+                      type="button"
                       onClick={() => setDiff(d.id)}
                       className="flex-1 py-2 rounded-lg text-xs font-medium transition-colors border"
                       style={{
@@ -130,6 +131,7 @@ export default function QuizGenerator() {
               </div>
             </div>
             <button
+              type="button"
               onClick={generate}
               disabled={loading || !topic.trim()}
               className="btn-primary w-full flex items-center justify-center gap-2"
@@ -168,7 +170,7 @@ export default function QuizGenerator() {
                 {result.score} / {result.total}
               </div>
               <div className="text-slate-400 text-sm mt-1">{result.percentage}% accuracy</div>
-              <button onClick={reset} className="btn-ghost mt-4 mx-auto inline-flex items-center gap-1.5">
+              <button type="button" onClick={reset} className="btn-ghost mt-4 mx-auto inline-flex items-center gap-1.5">
                 <RotateCcw className="w-4 h-4" />
                 <span>New quiz</span>
               </button>
@@ -190,6 +192,7 @@ export default function QuizGenerator() {
                     return (
                       <button
                         key={oi}
+                        type="button"
                         disabled={!!result}
                         onClick={() => !result && setAnswers(a => ({ ...a, [qi]: oi }))}
                         className="text-left px-4 py-2.5 rounded-lg text-sm transition-colors border flex items-center gap-2"
@@ -216,7 +219,7 @@ export default function QuizGenerator() {
           </div>
 
           {!result && (
-            <button onClick={submitQuiz} className="btn-primary w-full mt-6">
+            <button type="button" onClick={submitQuiz} className="btn-primary w-full mt-6">
               Submit quiz
             </button>
           )}

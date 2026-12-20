@@ -137,6 +137,7 @@ export default function MindMap() {
           className="input flex-1"
         />
         <button
+          type="button"
           onClick={generate}
           disabled={loading || !topic.trim()}
           className="btn-primary px-6 flex items-center justify-center gap-2"
@@ -144,7 +145,7 @@ export default function MindMap() {
           {loading ? <><Spinner /><span>Mapping...</span></> : 'Generate'}
         </button>
         {mapData && (
-          <button onClick={download} className="btn-ghost px-4 text-sm inline-flex items-center gap-1.5">
+          <button type="button" onClick={download} className="btn-ghost px-4 text-sm inline-flex items-center gap-1.5">
             <Download className="w-4 h-4" />
             <span>PNG</span>
           </button>

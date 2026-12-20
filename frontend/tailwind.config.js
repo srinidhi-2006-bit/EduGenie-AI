@@ -16,7 +16,7 @@ export default {
           800: '#111827',
           700: '#1a2035',
           600: '#1e2d4a',
-        }
+        },
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],

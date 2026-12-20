@@ -49,6 +49,7 @@ export default function InterviewPrep() {
         {CATS.map(({ id, label, desc, color, Icon }) => (
           <button
             key={id}
+            type="button"
             onClick={() => setCat(id)}
             className="card p-3.5 text-left transition-colors border"
             style={{
@@ -85,6 +86,7 @@ export default function InterviewPrep() {
           />
         </div>
         <button
+          type="button"
           onClick={generate}
           disabled={loading || !role.trim()}
           className="btn-primary px-6 flex items-center justify-center gap-2"
@@ -117,6 +119,7 @@ export default function InterviewPrep() {
                       <p className="text-slate-100 text-sm leading-relaxed">{q.question}</p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => setShown(s => ({ ...s, [i]: !s[i] }))}
                       className="flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border border-slate-700 text-slate-300 hover:bg-slate-800"
                     >

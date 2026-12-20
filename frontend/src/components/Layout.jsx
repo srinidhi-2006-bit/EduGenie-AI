@@ -40,7 +40,6 @@ export default function Layout() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-dark-900">
-      {/* Sidebar */}
       <motion.aside
         animate={{ width: collapsed ? 0 : 240 }}
         transition={{ duration: 0.2, ease: 'easeInOut' }}
@@ -55,6 +54,7 @@ export default function Layout() {
             <div className="text-xs text-slate-400 truncate">Learning workspace</div>
           </div>
           <button
+            type="button"
             onClick={() => setCollapsed(true)}
             className="ml-auto text-slate-400 hover:text-slate-200 transition-colors p-1.5 rounded-lg hover:bg-dark-700 flex-shrink-0"
             title="Collapse sidebar"
@@ -103,6 +103,7 @@ export default function Layout() {
               <div className="text-xs text-slate-400 truncate">{user?.email}</div>
             </div>
             <button
+              type="button"
               onClick={logout}
               className="text-slate-400 hover:text-rose-400 transition-colors p-1.5 rounded-lg hover:bg-dark-700 flex-shrink-0"
               title="Sign out"
@@ -114,12 +115,12 @@ export default function Layout() {
         </div>
       </motion.aside>
 
-      {/* Main */}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <header className="bg-dark-800/90 backdrop-blur border-b border-dark-600 px-6 py-3 flex items-center gap-3 flex-shrink-0">
           <AnimatePresence initial={false}>
             {collapsed && (
               <motion.button
+                type="button"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}

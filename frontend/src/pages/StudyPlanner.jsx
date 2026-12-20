@@ -93,6 +93,7 @@ export default function StudyPlanner() {
               {LEVELS.map(l => (
                 <button
                   key={l}
+                  type="button"
                   onClick={() => setForm(f => ({ ...f, current_level: l }))}
                   className="flex-1 py-2 rounded-lg text-xs font-medium border transition-colors"
                   style={{
@@ -108,6 +109,7 @@ export default function StudyPlanner() {
           </div>
         </div>
         <button
+          type="button"
           onClick={generate}
           disabled={loading || !form.subject.trim()}
           className="btn-primary w-full flex items-center justify-center gap-2"
