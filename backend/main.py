@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -5,7 +6,15 @@ from app.config import settings
 from app.database import close_db, connect_db
 from app.routes import auth, chat, interview, mindmap, pdf, planner, quiz, voice
 
-app = FastAPI(title="EduGenie AI API", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await connect_db()
+    yield
+    await close_db()
+
+
+app = FastAPI(title="EduGenie AI API", version="1.0.0", lifespan=lifespan)
 
 origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
 app.add_middleware(
@@ -15,16 +24,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-async def on_startup():
-    await connect_db()
-
-
-@app.on_event("shutdown")
-async def on_shutdown():
-    await close_db()
 
 
 @app.get("/health")

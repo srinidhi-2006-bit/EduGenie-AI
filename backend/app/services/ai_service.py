@@ -1,9 +1,13 @@
 import json
+import logging
 import re
 from typing import Any, Dict
 import httpx
+from fastapi import HTTPException
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 async def _call_groq(prompt: str, system: str) -> str:
@@ -20,7 +24,8 @@ async def _call_groq(prompt: str, system: str) -> str:
                 "temperature": 0.4,
             },
         )
-        res.raise_for_status()
+        if res.status_code >= 400:
+            raise RuntimeError(f"Groq HTTP {res.status_code}: {res.text[:300]}")
         return res.json()["choices"][0]["message"]["content"]
 
 
@@ -37,7 +42,8 @@ async def _call_gemini(prompt: str, system: str) -> str:
                 "contents": [{"parts": [{"text": prompt}]}],
             },
         )
-        res.raise_for_status()
+        if res.status_code >= 400:
+            raise RuntimeError(f"Gemini HTTP {res.status_code}: {res.text[:300]}")
         data = res.json()
         return data["candidates"][0]["content"]["parts"][0]["text"]
 
@@ -56,21 +62,47 @@ async def _call_openai(prompt: str, system: str) -> str:
                 "temperature": 0.4,
             },
         )
-        res.raise_for_status()
+        if res.status_code >= 400:
+            raise RuntimeError(f"OpenAI HTTP {res.status_code}: {res.text[:300]}")
         return res.json()["choices"][0]["message"]["content"]
 
 
 async def generate_text(prompt: str, system: str = "You are a helpful academic tutor.") -> str:
+    providers = []
     if settings.GROQ_API_KEY:
-        return await _call_groq(prompt, system)
+        providers.append(("Groq", _call_groq))
     if settings.GEMINI_API_KEY:
-        return await _call_gemini(prompt, system)
+        providers.append(("Gemini", _call_gemini))
     if settings.OPENAI_API_KEY:
-        return await _call_openai(prompt, system)
-    raise RuntimeError("No AI API key configured (set GROQ_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY)")
+        providers.append(("OpenAI", _call_openai))
+
+    if not providers:
+        raise HTTPException(
+            status_code=500,
+            detail="No AI API key configured on server (set GROQ_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY)",
+        )
+
+    errors = []
+    for name, fn in providers:
+        try:
+            return await fn(prompt, system)
+        except Exception as exc:
+            logger.warning("%s call failed: %s", name, exc)
+            errors.append(f"{name}: {exc}")
+
+    raise HTTPException(status_code=502, detail=f"AI provider error - {' | '.join(errors)}")
 
 
 async def generate_json(prompt: str, system: str = "Return strictly valid JSON.") -> Dict[str, Any]:
     raw = await generate_text(prompt, system)
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE)
-    return json.loads(cleaned)
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE).strip()
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+        if match:
+            try:
+                return json.loads(match.group(0))
+            except json.JSONDecodeError:
+                pass
+        raise HTTPException(status_code=502, detail="AI returned invalid JSON format")

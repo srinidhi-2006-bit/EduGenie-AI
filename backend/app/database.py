@@ -19,6 +19,7 @@ async def close_db() -> None:
 
 
 def get_db() -> AsyncIOMotorDatabase:
+    global _client
     if _client is None:
-        raise RuntimeError("Database client is not initialized")
+        _client = AsyncIOMotorClient(settings.MONGO_URI)
     return _client[settings.DB_NAME]

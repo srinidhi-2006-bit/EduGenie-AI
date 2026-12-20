@@ -66,7 +66,7 @@ async def transcribe_audio(
         )
 
     if res.status_code >= 400:
-        detail = "Transcription failed"
+        detail = f"Whisper HTTP {res.status_code}"
         try:
             detail = res.json().get("error", {}).get("message") or detail
         except Exception:
