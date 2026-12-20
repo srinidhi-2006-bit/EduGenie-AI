@@ -1,196 +1,201 @@
-import { useState, useRef, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { Download, Network } from 'lucide-react'
+import { useState, useRef } from 'react'
+import { GitBranch, Download, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { mindmapAPI } from '../api/client'
 
-function drawMindMap(canvas, mapData) {
-  const W = canvas.width = canvas.offsetWidth || 800
-  const H = canvas.height = canvas.offsetHeight || 500
-  const ctx = canvas.getContext('2d')
-  ctx.clearRect(0, 0, W, H)
-
-  ctx.fillStyle = '#0a0b14'
-  ctx.fillRect(0, 0, W, H)
-
-  const cx = W / 2
-  const cy = H / 2
-  const branches = mapData.branches || []
-  const angleStep = (2 * Math.PI) / Math.max(branches.length, 1)
-  const branchR = Math.min(W, H) * 0.27
-  const nodeR = Math.min(W, H) * 0.13
-
-  const drawRRect = (x, y, w, h, r, fill, stroke, lw = 1.5) => {
-    ctx.beginPath()
-    ctx.roundRect(x - w / 2, y - h / 2, w, h, r)
-    ctx.fillStyle = fill
-    ctx.fill()
-    ctx.strokeStyle = stroke
-    ctx.lineWidth = lw
-    ctx.stroke()
-  }
-
-  drawRRect(cx, cy, 136, 44, 10, '#1e293b', '#6366f1', 1.5)
-  ctx.fillStyle = '#f1f5f9'
-  ctx.font = '600 13px Inter, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText((mapData.center || 'TOPIC').slice(0, 16), cx, cy)
-
-  branches.forEach((branch, bi) => {
-    const angle = bi * angleStep - Math.PI / 2
-    const bx = cx + branchR * Math.cos(angle)
-    const by = cy + branchR * Math.sin(angle)
-
-    ctx.beginPath()
-    ctx.moveTo(cx, cy)
-    ctx.lineTo(bx, by)
-    ctx.strokeStyle = `${branch.color || '#6366f1'}70`
-    ctx.lineWidth = 1.5
-    ctx.setLineDash([5, 4])
-    ctx.stroke()
-    ctx.setLineDash([])
-
-    drawRRect(bx, by, 124, 38, 8, `${branch.color || '#6366f1'}24`, `${branch.color || '#6366f1'}80`, 1.5)
-    ctx.fillStyle = branch.color || '#e2e8f0'
-    ctx.font = '600 11px Inter, sans-serif'
-    ctx.fillText((branch.title || '').slice(0, 16), bx, by)
-
-    const nodes = branch.nodes || []
-    nodes.forEach((node, ni) => {
-      const spread = (ni - (nodes.length - 1) / 2) * 0.45
-      const nodeAngle = angle + spread
-      const nx = bx + nodeR * Math.cos(nodeAngle)
-      const ny = by + nodeR * Math.sin(nodeAngle)
-
-      ctx.beginPath()
-      ctx.moveTo(bx, by)
-      ctx.lineTo(nx, ny)
-      ctx.strokeStyle = `${branch.color || '#6366f1'}40`
-      ctx.lineWidth = 1
-      ctx.stroke()
-
-      drawRRect(nx, ny, 96, 26, 6, '#131929', '#1e2d4a', 1)
-      ctx.fillStyle = '#cbd5e1'
-      ctx.font = '10px Inter, sans-serif'
-      const short = node.length > 13 ? `${node.slice(0, 12)}...` : node
-      ctx.fillText(short, nx, ny)
-    })
-  })
-}
+const PALETTE = ['#6366f1', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
 
 export default function MindMap() {
   const [topic, setTopic] = useState('')
-  const [loading, setLoad] = useState(false)
-  const [mapData, setMapData] = useState(null)
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(false)
   const canvasRef = useRef(null)
 
-  useEffect(() => {
-    if (!mapData || !canvasRef.current) return
-    drawMindMap(canvasRef.current, mapData)
-  }, [mapData])
-
-  useEffect(() => {
-    if (!mapData) return
-    const onResize = () => {
-      if (canvasRef.current) drawMindMap(canvasRef.current, mapData)
-    }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [mapData])
-
-  const generate = async () => {
-    if (!topic.trim()) return toast.error('Enter a topic first')
-    setLoad(true)
-    setMapData(null)
+  const handleGenerate = async e => {
+    e?.preventDefault()
+    const clean = topic.trim()
+    if (!clean || loading) return
+    setLoading(true)
     try {
-      const { data } = await mindmapAPI.generate({ topic })
-      setMapData(data)
-      toast.success('Mind map generated')
+      const res = await mindmapAPI.generate({ topic: clean })
+      setData(res.data)
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Failed to generate mind map')
+    } finally {
+      setLoading(false)
     }
-    setLoad(false)
   }
 
-  const download = () => {
-    if (!canvasRef.current) return
-    const a = document.createElement('a')
-    a.download = `mindmap-${topic.replace(/\s+/g, '-')}.png`
-    a.href = canvasRef.current.toDataURL()
-    a.click()
+  const exportPNG = () => {
+    if (!data || !canvasRef.current) return
+    const branches = (data.branches || []).slice(0, 6)
+    const rowGap = 54
+    const totalNodes = branches.reduce((sum, b) => sum + Math.max(1, (b.nodes || []).length), 0)
+    const height = Math.max(420, totalNodes * rowGap + 120)
+    const width = 1120
+
+    const svgParts = []
+    const rootX = 150
+    const rootY = height / 2
+    const branchX = 470
+    const leafX = 830
+
+    let cursorY = 70
+    const links = []
+    const boxes = []
+
+    branches.forEach((branch, idx) => {
+      const color = branch.color || PALETTE[idx % PALETTE.length]
+      const nodes = (branch.nodes || []).slice(0, 5)
+      const startY = cursorY
+      const branchHeight = Math.max(1, nodes.length) * rowGap
+      const branchY = startY + branchHeight / 2 - rowGap / 2
+
+      links.push(
+        `<path d="M ${rootX + 85} ${rootY} C ${rootX + 190} ${rootY}, ${branchX - 180} ${branchY}, ${branchX - 85} ${branchY}" stroke="${color}" stroke-width="2.5" fill="none" opacity="0.75"/>`
+      )
+
+      nodes.forEach((node, nIdx) => {
+        const nodeY = startY + nIdx * rowGap
+        links.push(
+          `<path d="M ${branchX + 85} ${branchY} C ${branchX + 180} ${branchY}, ${leafX - 190} ${nodeY}, ${leafX - 115} ${nodeY}" stroke="${color}" stroke-width="2" fill="none" opacity="0.55"/>`
+        )
+        const label = String(node).slice(0, 34)
+        boxes.push(
+          `<g transform="translate(${leafX - 115}, ${nodeY - 18})">
+            <rect width="230" height="36" rx="9" fill="#0f172a" stroke="${color}" stroke-width="1.2"/>
+            <text x="115" y="22" fill="#e2e8f0" font-size="12" font-family="Inter, sans-serif" text-anchor="middle">${escapeXml(label)}</text>
+          </g>`
+        )
+      })
+
+      const bLabel = String(branch.title || `Branch ${idx + 1}`).slice(0, 26)
+      boxes.push(
+        `<g transform="translate(${branchX - 85}, ${branchY - 21})">
+          <rect width="170" height="42" rx="10" fill="#1e1b4b" stroke="${color}" stroke-width="1.8"/>
+          <text x="85" y="26" fill="#f8fafc" font-size="13" font-weight="600" font-family="Inter, sans-serif" text-anchor="middle">${escapeXml(bLabel)}</text>
+        </g>`
+      )
+
+      cursorY += branchHeight + 18
+    })
+
+    const centerLabel = String(data.center || topic || 'Mind Map').slice(0, 22)
+    boxes.push(
+      `<g transform="translate(${rootX - 85}, ${rootY - 26})">
+        <rect width="170" height="52" rx="12" fill="#312e81" stroke="#818cf8" stroke-width="2"/>
+        <text x="85" y="31" fill="#ffffff" font-size="14" font-weight="700" font-family="Inter, sans-serif" text-anchor="middle">${escapeXml(centerLabel)}</text>
+      </g>`
+    )
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+      <rect width="100%" height="100%" fill="#060913"/>
+      ${links.join('')}
+      ${boxes.join('')}
+    </svg>`
+
+    const img = new Image()
+    img.onload = () => {
+      const c = document.createElement('canvas')
+      c.width = width
+      c.height = height
+      const ctx = c.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const a = document.createElement('a')
+      a.download = `${(data.center || 'mindmap').toLowerCase().replace(/\s+/g, '-')}.png`
+      a.href = c.toDataURL('image/png')
+      a.click()
+    }
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   }
+
+  const branches = (data?.branches || []).slice(0, 6)
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="max-w-6xl mx-auto">
       <div className="mb-6">
         <h2 className="text-xl font-semibold tracking-tight text-slate-100">Mind Map</h2>
         <p className="text-slate-400 text-sm mt-1">Visual topic hierarchies and exportable diagrams</p>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+      <form onSubmit={handleGenerate} className="flex gap-3 mb-6">
         <input
           value={topic}
           onChange={e => setTopic(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && generate()}
-          placeholder="Enter a topic"
+          placeholder="Enter a topic (e.g., Python, Operating Systems)"
           className="input flex-1"
         />
-        <button
-          type="button"
-          onClick={generate}
-          disabled={loading || !topic.trim()}
-          className="btn-primary px-6 flex items-center justify-center gap-2"
-        >
-          {loading ? <><Spinner /><span>Mapping...</span></> : 'Generate'}
+        <button type="submit" disabled={loading || !topic.trim()} className="btn-primary px-6 inline-flex items-center gap-2">
+          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GitBranch className="w-4 h-4" />}
+          <span>Generate</span>
         </button>
-        {mapData && (
-          <button type="button" onClick={download} className="btn-ghost px-4 text-sm inline-flex items-center gap-1.5">
+        {data && (
+          <button
+            type="button"
+            onClick={exportPNG}
+            className="px-4 py-2.5 rounded-xl border border-slate-700 text-slate-200 hover:bg-slate-800 inline-flex items-center gap-2 text-sm"
+          >
             <Download className="w-4 h-4" />
             <span>PNG</span>
           </button>
         )}
-      </div>
+      </form>
 
-      {mapData ? (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.99 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="card overflow-hidden border border-slate-800"
-        >
-          <canvas ref={canvasRef} style={{ width: '100%', height: 520, display: 'block' }} />
-          <div className="px-5 py-3 border-t border-dark-600 flex flex-wrap gap-3">
-            {mapData.branches?.map(b => (
-              <div key={b.title} className="flex items-center gap-1.5">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ background: b.color }} />
-                <span className="text-xs text-slate-400">{b.title}</span>
-              </div>
-            ))}
+      <div ref={canvasRef} className="card p-6 border border-slate-800 overflow-x-auto min-h-[360px]">
+        {!data ? (
+          <div className="h-[300px] flex items-center justify-center text-slate-500 text-sm">
+            Enter a topic and click Generate to build a structured mind map.
           </div>
-        </motion.div>
-      ) : (
-        <div className="card p-14 text-center border border-slate-800">
-          <div className="w-11 h-11 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center mx-auto mb-3 text-slate-400">
-            <Network className="w-5 h-5" />
+        ) : (
+          <div className="min-w-[820px] flex items-center gap-8 py-4">
+            {/* Root */}
+            <div className="shrink-0 px-5 py-3.5 rounded-xl bg-indigo-950/90 border-2 border-indigo-400 text-white font-semibold text-sm shadow">
+              {data.center || topic}
+            </div>
+
+            {/* Connector */}
+            <div className="w-8 h-px bg-slate-700 shrink-0" />
+
+            {/* Branches & Nodes (non-overlapping tree) */}
+            <div className="flex-1 space-y-4">
+              {branches.map((branch, idx) => {
+                const color = branch.color || PALETTE[idx % PALETTE.length]
+                const nodes = (branch.nodes || []).slice(0, 5)
+                return (
+                  <div key={idx} className="flex items-center gap-5">
+                    <div
+                      className="w-52 shrink-0 px-4 py-2.5 rounded-xl bg-slate-900/90 text-slate-100 font-medium text-sm border"
+                      style={{ borderColor: color }}
+                    >
+                      {branch.title}
+                    </div>
+                    <div className="w-6 h-px shrink-0" style={{ backgroundColor: color }} />
+                    <div className="flex flex-wrap gap-2 flex-1">
+                      {nodes.map((node, nIdx) => (
+                        <span
+                          key={nIdx}
+                          className="px-3 py-1.5 rounded-lg bg-slate-950 text-slate-300 text-xs border border-slate-800"
+                        >
+                          {node}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </div>
-          <p className="text-slate-300 text-sm font-medium">Enter a topic above to render a diagram</p>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
 
-function Spinner() {
-  return (
-    <div
-      style={{
-        width: 16,
-        height: 16,
-        border: '2px solid rgba(255,255,255,0.25)',
-        borderTop: '2px solid #fff',
-        borderRadius: '50%',
-        animation: 'spin 0.8s linear infinite',
-      }}
-    />
-  )
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
 }

@@ -10,6 +10,8 @@ const DIFF = [
   { id: 'hard', label: 'Hard', color: '#f43f5e' },
 ]
 
+const clampCount = val => Math.min(25, Math.max(1, Number(val) || 1))
+
 export default function QuizGenerator() {
   const [topic, setTopic] = useState('')
   const [difficulty, setDiff] = useState('medium')
@@ -33,16 +35,19 @@ export default function QuizGenerator() {
 
   const generate = async () => {
     if (!topic.trim()) return toast.error('Enter a topic first')
+    const count = clampCount(numQ)
+    setNumQ(count)
     setLoading(true)
     setQuiz(null)
     setResult(null)
     setAnswers({})
     try {
-      const { data } = await quizAPI.generate({ topic, difficulty, num_questions: numQ })
-      setQuiz(data.questions)
+      const { data } = await quizAPI.generate({ topic, difficulty, num_questions: count })
+      const items = (data.questions || []).slice(0, count)
+      setQuiz(items)
       setQuizId(data.quiz_id)
-      setTimeLeft(numQ * 45)
-      toast.success(`${data.questions.length} questions generated`)
+      setTimeLeft(items.length * 45)
+      toast.success(`${items.length} questions generated`)
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Failed to generate quiz')
     }
@@ -69,6 +74,7 @@ export default function QuizGenerator() {
   }
 
   const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  const displayCount = clampCount(numQ)
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -116,18 +122,16 @@ export default function QuizGenerator() {
                 </div>
               </div>
               <div>
-                <label className="section-title">Questions: {numQ}</label>
+                <label className="section-title">Questions (1–25)</label>
                 <input
-                  type="range"
-                  min={3}
-                  max={10}
+                  type="number"
+                  min={1}
+                  max={25}
                   value={numQ}
-                  onChange={e => setNumQ(+e.target.value)}
-                  className="w-full mt-2 accent-indigo-500"
+                  onChange={e => setNumQ(e.target.value === '' ? '' : Number(e.target.value))}
+                  onBlur={() => setNumQ(clampCount(numQ))}
+                  className="input mt-1"
                 />
-                <div className="flex justify-between text-xs text-slate-500 mt-1">
-                  <span>3</span><span>10</span>
-                </div>
               </div>
             </div>
             <button
@@ -136,7 +140,7 @@ export default function QuizGenerator() {
               disabled={loading || !topic.trim()}
               className="btn-primary w-full flex items-center justify-center gap-2"
             >
-              {loading ? <><Spinner /><span>Generating...</span></> : `Generate ${numQ} questions`}
+              {loading ? <><Spinner /><span>Generating...</span></> : `Generate ${displayCount} questions`}
             </button>
           </div>
         </motion.div>

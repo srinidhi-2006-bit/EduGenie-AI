@@ -17,7 +17,7 @@ async def generate_interview(payload: InterviewRequest, current_user=Depends(get
         "\"answer\": str, \"tip\": str}]}"
     )
     data = await generate_json(prompt)
-    questions = data.get("questions", [])
+    questions = (data.get("questions") or [])[: payload.num_questions]
     db = get_db()
     await db.interviews.insert_one(
         {

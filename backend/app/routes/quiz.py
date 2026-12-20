@@ -18,7 +18,7 @@ async def generate_quiz(payload: QuizRequest, current_user=Depends(get_current_u
         "\"correct_index\": int, \"explanation\": str}]}"
     )
     data = await generate_json(prompt)
-    questions = data.get("questions", [])
+    questions = (data.get("questions") or [])[: payload.num_questions]
     db = get_db()
     doc = {
         "user_id": current_user["id"],

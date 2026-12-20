@@ -12,6 +12,7 @@ const CATS = [
 ]
 
 const DIFF_COLOR = { easy: '#10b981', medium: '#f59e0b', hard: '#f43f5e' }
+const clampCount = val => Math.min(25, Math.max(1, Number(val) || 1))
 
 export default function InterviewPrep() {
   const [category, setCat] = useState('technical')
@@ -23,13 +24,16 @@ export default function InterviewPrep() {
 
   const generate = async () => {
     if (!role.trim()) return toast.error('Enter a job role first')
+    const count = clampCount(numQ)
+    setNumQ(count)
     setLoading(true)
     setQs(null)
     setShown({})
     try {
-      const { data } = await interviewAPI.generate({ role, category, num_questions: numQ })
-      setQs(data.questions)
-      toast.success(`${data.questions.length} questions ready`)
+      const { data } = await interviewAPI.generate({ role, category, num_questions: count })
+      const items = (data.questions || []).slice(0, count)
+      setQs(items)
+      toast.success(`${items.length} questions ready`)
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Failed to generate questions')
     }
@@ -78,11 +82,12 @@ export default function InterviewPrep() {
           <span className="text-xs text-slate-400">Questions</span>
           <input
             type="number"
-            min={3}
-            max={10}
+            min={1}
+            max={25}
             value={numQ}
-            onChange={e => setNumQ(+e.target.value)}
-            className="w-10 bg-transparent text-slate-200 text-sm outline-none text-center"
+            onChange={e => setNumQ(e.target.value === '' ? '' : Number(e.target.value))}
+            onBlur={() => setNumQ(clampCount(numQ))}
+            className="w-12 bg-transparent text-slate-200 text-sm outline-none text-center"
           />
         </div>
         <button

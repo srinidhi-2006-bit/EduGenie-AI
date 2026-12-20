@@ -32,7 +32,7 @@ class ChatRequest(BaseModel):
 class QuizRequest(BaseModel):
     topic: str = Field(..., min_length=1)
     difficulty: str = "medium"
-    num_questions: int = Field(5, ge=3, le=10)
+    num_questions: int = Field(5, ge=1, le=25)
 
 
 class QuizSubmitRequest(BaseModel):
@@ -43,7 +43,7 @@ class QuizSubmitRequest(BaseModel):
 class InterviewRequest(BaseModel):
     role: str = Field(..., min_length=1)
     category: str = "technical"
-    num_questions: int = Field(6, ge=3, le=10)
+    num_questions: int = Field(6, ge=1, le=25)
 
 
 class MindMapRequest(BaseModel):
