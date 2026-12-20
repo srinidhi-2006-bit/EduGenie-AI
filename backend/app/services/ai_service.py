@@ -9,25 +9,36 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-
 async def _call_groq(prompt: str, system: str) -> str:
-    async with httpx.AsyncClient(timeout=60) as client:
-        res = await client.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
-            json={
-                "model": "llama-3.3-70b-versatile",
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": prompt},
-                ],
-                "temperature": 0.4,
-            },
-        )
-        if res.status_code >= 400:
-            raise RuntimeError(f"Groq HTTP {res.status_code}: {res.text[:300]}")
-        return res.json()["choices"][0]["message"]["content"]
+    models = [
+        getattr(settings, "GROQ_MODEL", "") or "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b",
+    ]
+    # Deduplicate while preserving order
+    seen_models = list(dict.fromkeys(m.strip() for m in models if m and m.strip()))
 
+    last_error = None
+    async with httpx.AsyncClient(timeout=60) as client:
+        for model in seen_models:
+            res = await client.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "temperature": 0.4,
+                },
+            )
+            if res.status_code < 400:
+                return res.json()["choices"][0]["message"]["content"]
+            last_error = f"Groq HTTP {res.status_code} ({model}): {res.text[:300]}"
+            if res.status_code not in (400, 404, 422):
+                break
+    raise RuntimeError(last_error or "Groq request failed")
 
 async def _call_gemini(prompt: str, system: str) -> str:
     url = (
