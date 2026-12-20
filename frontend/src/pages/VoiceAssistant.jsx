@@ -4,6 +4,16 @@ import { Mic, Square, Volume2, Send } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { voiceAPI } from '../api/client'
 
+const SILENCE_HALLUCINATIONS = new Set([
+  'thank you',
+  'thank you.',
+  'thanks',
+  'thanks.',
+  'you',
+  'bye',
+  'bye.',
+])
+
 export default function VoiceAssistant() {
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
@@ -11,9 +21,10 @@ export default function VoiceAssistant() {
   const [loading, setLoading]       = useState(false)
   const [history, setHistory]       = useState([])
 
-  const recRef    = useRef(null)
-  const modeRef   = useRef(null)
-  const chunksRef = useRef([])
+  const recRef       = useRef(null)
+  const modeRef      = useRef(null)
+  const chunksRef    = useRef([])
+  const startedAtRef = useRef(0)
 
   const SR =
     typeof window !== 'undefined'
@@ -30,7 +41,13 @@ export default function VoiceAssistant() {
 
   const pickMimeType = () => {
     if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return ''
-    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg', 'audio/mp4']
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/ogg;codecs=opus',
+      'audio/ogg',
+      'audio/mp4',
+    ]
     return candidates.find(t => MediaRecorder.isTypeSupported(t)) || ''
   }
 
@@ -72,7 +89,9 @@ export default function VoiceAssistant() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const preferredMime = pickMimeType()
-      const recorder = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream)
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream)
       chunksRef.current = []
       modeRef.current = 'media'
       recRef.current = recorder
@@ -83,11 +102,13 @@ export default function VoiceAssistant() {
 
       recorder.onstop = async () => {
         stream.getTracks().forEach(t => t.stop())
+        const durationMs = Date.now() - startedAtRef.current
         const mimeType = recorder.mimeType || preferredMime || 'audio/webm'
         const ext = getAudioExtension(mimeType)
         const blob = new Blob(chunksRef.current, { type: mimeType })
-        if (!blob.size) {
-          toast.error('No audio captured')
+
+        if (!blob.size || durationMs < 900 || blob.size < 4000) {
+          toast.error('Recording too short. Speak for a couple of seconds and stop.')
           return
         }
 
@@ -97,12 +118,16 @@ export default function VoiceAssistant() {
           fd.append('file', blob, `recording.${ext}`)
           const { data } = await voiceAPI.transcribe(fd)
           const text = (data?.transcript || '').trim()
-          setTranscript(text)
-          if (text) {
-            await askAI(text)
-          } else {
-            toast.error('No speech detected. Type your question below.')
+          const normalized = text.toLowerCase()
+
+          if (!text || (blob.size < 25000 && SILENCE_HALLUCINATIONS.has(normalized))) {
+            setTranscript('')
+            toast.error('No clear speech detected. Type your question below.')
+            return
           }
+
+          setTranscript(text)
+          await askAI(text)
         } catch (err) {
           toast.error(err.response?.data?.detail || 'Transcription failed. Type your question below.')
         } finally {
@@ -110,6 +135,7 @@ export default function VoiceAssistant() {
         }
       }
 
+      startedAtRef.current = Date.now()
       recorder.start()
       setListening(true)
     } catch {
