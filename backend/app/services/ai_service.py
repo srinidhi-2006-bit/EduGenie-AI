@@ -9,13 +9,13 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+
 async def _call_groq(prompt: str, system: str) -> str:
     models = [
         getattr(settings, "GROQ_MODEL", "") or "openai/gpt-oss-120b",
         "openai/gpt-oss-20b",
         "qwen/qwen3.8-27b",
     ]
-    # Deduplicate while preserving order
     seen_models = list(dict.fromkeys(m.strip() for m in models if m and m.strip()))
 
     last_error = None
@@ -36,9 +36,10 @@ async def _call_groq(prompt: str, system: str) -> str:
             if res.status_code < 400:
                 return res.json()["choices"][0]["message"]["content"]
             last_error = f"Groq HTTP {res.status_code} ({model}): {res.text[:300]}"
-            if res.status_code not in (400, 404, 422):
+            if res.status_code not in (400, 404, 422, 429):
                 break
     raise RuntimeError(last_error or "Groq request failed")
+
 
 async def _call_gemini(prompt: str, system: str) -> str:
     url = (

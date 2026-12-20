@@ -28,8 +28,16 @@ export default function VoiceAssistant() {
     return 'webm'
   }
 
+  const pickMimeType = () => {
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return ''
+    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg', 'audio/mp4']
+    return candidates.find(t => MediaRecorder.isTypeSupported(t)) || ''
+  }
+
   const startListen = async () => {
     if (loading) return
+    setTranscript('')
+    setResponse('')
 
     if (SR) {
       modeRef.current = 'sr'
@@ -40,10 +48,10 @@ export default function VoiceAssistant() {
       rec.lang = 'en-US'
 
       rec.onresult = e => {
-        const text = e.results?.[0]?.[0]?.transcript || ''
+        const text = (e.results?.[0]?.[0]?.transcript || '').trim()
         setTranscript(text)
         setListening(false)
-        if (text.trim()) askAI(text)
+        if (text) askAI(text)
       }
       rec.onerror = () => {
         setListening(false)
@@ -63,7 +71,8 @@ export default function VoiceAssistant() {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const recorder = new MediaRecorder(stream)
+      const preferredMime = pickMimeType()
+      const recorder = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream)
       chunksRef.current = []
       modeRef.current = 'media'
       recRef.current = recorder
@@ -74,10 +83,13 @@ export default function VoiceAssistant() {
 
       recorder.onstop = async () => {
         stream.getTracks().forEach(t => t.stop())
-        const mimeType = recorder.mimeType || 'audio/webm'
+        const mimeType = recorder.mimeType || preferredMime || 'audio/webm'
         const ext = getAudioExtension(mimeType)
         const blob = new Blob(chunksRef.current, { type: mimeType })
-        if (!blob.size) return
+        if (!blob.size) {
+          toast.error('No audio captured')
+          return
+        }
 
         setLoading(true)
         try {
@@ -89,12 +101,13 @@ export default function VoiceAssistant() {
           if (text) {
             await askAI(text)
           } else {
-            toast.error('No speech detected')
+            toast.error('No speech detected. Type your question below.')
           }
         } catch (err) {
           toast.error(err.response?.data?.detail || 'Transcription failed. Type your question below.')
+        } finally {
+          setLoading(false)
         }
-        setLoading(false)
       }
 
       recorder.start()
@@ -139,8 +152,9 @@ export default function VoiceAssistant() {
       const msg = err.response?.data?.detail || 'Failed to get response'
       toast.error(msg)
       setResponse('Unable to get a response. Please try again.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
