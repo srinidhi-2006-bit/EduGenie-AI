@@ -1,49 +1,78 @@
-from fastapi import APIRouter, Depends, HTTPException
-from datetime import datetime
+from datetime import datetime, timezone
 from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException
+
 from app.auth import get_current_user
 from app.database import get_db
-from app.models.schemas import QuizGenerateRequest, QuizSubmitRequest
-from app.services.ai_service import ai_service
+from app.models.schemas import QuizRequest, QuizSubmitRequest
+from app.services.ai_service import generate_json
 
-router = APIRouter()
+router = APIRouter(prefix="/quiz", tags=["quiz"])
 
-SYSTEM = """Generate MCQ quiz questions. Return ONLY valid JSON array (no markdown fences):
-[{"question":"...","options":["A) ...","B) ...","C) ...","D) ..."],"correct":0,"explanation":"..."}]
-The 'correct' field is the 0-based index of the right answer."""
 
 @router.post("/generate")
-async def generate(payload: QuizGenerateRequest, current_user=Depends(get_current_user)):
-    msg = f"Topic: {payload.topic}\nDifficulty: {payload.difficulty}\nQuestions: {payload.num_questions}"
-    questions = await ai_service.chat_json(SYSTEM, msg, max_tokens=2000)
-    if not isinstance(questions, list):
-        raise HTTPException(500, "AI returned invalid quiz format")
+async def generate_quiz(payload: QuizRequest, current_user=Depends(get_current_user)):
+    prompt = (
+        f"Create {payload.num_questions} {payload.difficulty} multiple-choice questions on '{payload.topic}'. "
+        "Return JSON: {\"questions\": [{\"question\": str, \"options\": [str, str, str, str], "
+        "\"correct_index\": int, \"explanation\": str}]}"
+    )
+    data = await generate_json(prompt)
+    questions = data.get("questions", [])
     db = get_db()
-    doc = {"user_id": str(current_user["_id"]), "topic": payload.topic, "difficulty": payload.difficulty, "questions": questions, "completed": False, "created_at": datetime.utcnow().isoformat()}
-    result = await db.quizzes.insert_one(doc)
-    sanitized = [{"question": q["question"], "options": q["options"]} for q in questions]
-    return {"quiz_id": str(result.inserted_id), "questions": sanitized, "topic": payload.topic, "difficulty": payload.difficulty}
+    doc = {
+        "user_id": current_user["id"],
+        "topic": payload.topic,
+        "difficulty": payload.difficulty,
+        "questions": questions,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    res = await db.quizzes.insert_one(doc)
+    public_questions = [
+        {"question": q["question"], "options": q["options"]}
+        for q in questions
+    ]
+    return {"quiz_id": str(res.inserted_id), "questions": public_questions}
+
 
 @router.post("/submit")
-async def submit(payload: QuizSubmitRequest, current_user=Depends(get_current_user)):
+async def submit_quiz(payload: QuizSubmitRequest, current_user=Depends(get_current_user)):
+    if not ObjectId.is_valid(payload.quiz_id):
+        raise HTTPException(status_code=400, detail="Invalid quiz_id")
     db = get_db()
-    quiz = await db.quizzes.find_one({"_id": ObjectId(payload.quiz_id), "user_id": str(current_user["_id"])})
+    quiz = await db.quizzes.find_one({"_id": ObjectId(payload.quiz_id), "user_id": current_user["id"]})
     if not quiz:
-        raise HTTPException(404, "Quiz not found")
-    questions = quiz["questions"]
-    correct_answers = [q["correct"] for q in questions]
-    score = sum(1 for i, a in enumerate(payload.answers) if i < len(correct_answers) and a == correct_answers[i])
-    pct = round(score / len(questions) * 100, 1)
-    await db.quizzes.update_one({"_id": ObjectId(payload.quiz_id)}, {"$set": {"completed": True, "score": score, "percentage": pct}})
-    return {"score": score, "total": len(questions), "percentage": pct, "correct_answers": correct_answers, "explanations": [q.get("explanation","") for q in questions]}
+        raise HTTPException(status_code=404, detail="Quiz not found")
+
+    questions = quiz.get("questions", [])
+    correct_answers = [int(q.get("correct_index", 0)) for q in questions]
+    explanations = [q.get("explanation", "") for q in questions]
+    score = sum(
+        1 for i, ans in enumerate(payload.answers)
+        if i < len(correct_answers) and ans == correct_answers[i]
+    )
+    total = len(questions)
+    percentage = round((score / total) * 100, 1) if total else 0.0
+    return {
+        "score": score,
+        "total": total,
+        "percentage": percentage,
+        "correct_answers": correct_answers,
+        "explanations": explanations,
+    }
+
 
 @router.get("/history")
-async def history(current_user=Depends(get_current_user)):
+async def quiz_history(current_user=Depends(get_current_user)):
     db = get_db()
-    cursor = db.quizzes.find({"user_id": str(current_user["_id"])}, sort=[("created_at",-1)], limit=20)
-    quizzes = []
-    async for doc in cursor:
-        doc["_id"] = str(doc["_id"])
-        doc.pop("questions", None)
-        quizzes.append(doc)
-    return {"quizzes": quizzes}
+    items = []
+    async for doc in db.quizzes.find({"user_id": current_user["id"]}).sort("created_at", -1).limit(50):
+        items.append(
+            {
+                "id": str(doc["_id"]),
+                "topic": doc.get("topic"),
+                "difficulty": doc.get("difficulty"),
+                "created_at": doc.get("created_at"),
+            }
+        )
+    return {"items": items}

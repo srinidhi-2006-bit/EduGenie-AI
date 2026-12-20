@@ -1,30 +1,37 @@
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
-from datetime import datetime
+
 from app.auth import get_current_user
 from app.database import get_db
 from app.models.schemas import MindMapRequest
-from app.services.ai_service import ai_service
+from app.services.ai_service import generate_json
 
-router = APIRouter()
+router = APIRouter(prefix="/mindmap", tags=["mindmap"])
 
-SYSTEM = """Generate a mind map. Return ONLY valid JSON (no markdown fences):
-{"center":"MAIN TOPIC","branches":[{"title":"Branch","color":"#hexcolor","nodes":["concept1","concept2","concept3"]}]}
-Use 5-7 branches with distinct hex colors."""
 
 @router.post("/generate")
-async def generate(payload: MindMapRequest, current_user=Depends(get_current_user)):
-    result = await ai_service.chat_json(SYSTEM, f"Topic: {payload.topic}")
+async def generate_mindmap(payload: MindMapRequest, current_user=Depends(get_current_user)):
+    prompt = (
+        f"Create a mind map for '{payload.topic}'. "
+        "Return JSON: {\"center\": str, \"branches\": [{\"title\": str, \"color\": \"#6366f1\", \"nodes\": [str, str, str]}]}"
+    )
+    data = await generate_json(prompt)
     db = get_db()
-    doc = {"user_id": str(current_user["_id"]), "topic": payload.topic, "map_data": result, "created_at": datetime.utcnow().isoformat()}
-    ins = await db.mind_maps.insert_one(doc)
-    return {"map_id": str(ins.inserted_id), **result}
+    await db.mindmaps.insert_one(
+        {
+            "user_id": current_user["id"],
+            "topic": payload.topic,
+            "map": data,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+    return data
+
 
 @router.get("/history")
-async def history(current_user=Depends(get_current_user)):
+async def mindmap_history(current_user=Depends(get_current_user)):
     db = get_db()
-    cursor = db.mind_maps.find({"user_id": str(current_user["_id"])}, sort=[("created_at",-1)], limit=10)
-    maps = []
-    async for doc in cursor:
-        doc["_id"] = str(doc["_id"])
-        maps.append(doc)
-    return {"maps": maps}
+    items = []
+    async for doc in db.mindmaps.find({"user_id": current_user["id"]}).sort("created_at", -1).limit(50):
+        items.append({"id": str(doc["_id"]), "topic": doc.get("topic"), "created_at": doc.get("created_at")})
+    return {"items": items}

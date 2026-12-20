@@ -1,76 +1,76 @@
-import httpx
 import json
-import os
+import re
+from typing import Any, Dict
+import httpx
+
 from app.config import settings
 
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+async def _call_groq(prompt: str, system: str) -> str:
+    async with httpx.AsyncClient(timeout=60) as client:
+        res = await client.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+            json={
+                "model": "llama-3.3-70b-versatile",
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ],
+                "temperature": 0.4,
+            },
+        )
+        res.raise_for_status()
+        return res.json()["choices"][0]["message"]["content"]
 
 
-class AIService:
-    @staticmethod
-    async def chat(system_prompt: str, user_message: str, max_tokens: int = 1000) -> str:
-        if settings.GROQ_API_KEY:
-            return await AIService._groq(system_prompt, user_message, max_tokens)
-        elif settings.GEMINI_API_KEY:
-            return await AIService._gemini(system_prompt, user_message, max_tokens)
-        elif settings.OPENAI_API_KEY:
-            return await AIService._openai(system_prompt, user_message, max_tokens)
-        else:
-            raise ValueError("No AI API key configured in .env")
-
-    @staticmethod
-    async def _groq(system: str, user: str, max_tokens: int) -> str:
-        async with httpx.AsyncClient(timeout=60) as client:
-            res = await client.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {settings.GROQ_API_KEY}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": GROQ_MODEL,
-                    "max_tokens": max_tokens,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                },
-            )
-            res.raise_for_status()
-            data = res.json()
-            if "error" in data:
-                raise ValueError(f"Groq error: {data['error'].get('message', str(data['error']))}")
-            return data["choices"][0]["message"]["content"]
-
-    @staticmethod
-    async def _openai(system: str, user: str, max_tokens: int) -> str:
-        async with httpx.AsyncClient(timeout=60) as client:
-            res = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
-                json={
-                    "model": "gpt-4o-mini",
-                    "max_tokens": max_tokens,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                },
-            )
-            res.raise_for_status()
-            data = res.json()
-            if "error" in data:
-                raise ValueError(f"OpenAI error: {data['error'].get('message', str(data['error']))}")
-            return data["choices"][0]["message"]["content"]
-
-    @staticmethod
-    async def chat_json(system_prompt: str, user_message: str, max_tokens: int = 1500) -> dict:
-        raw = await AIService.chat(system_prompt, user_message, max_tokens)
-        clean = raw.strip()
-        if clean.startswith("```"):
-            lines = clean.splitlines()
-            clean = "\n".join(lines[1:-1] if lines[-1].strip() == "```" else lines[1:]).strip()
-        return json.loads(clean)
+async def _call_gemini(prompt: str, system: str) -> str:
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"gemini-2.0-flash:generateContent?key={settings.GEMINI_API_KEY}"
+    )
+    async with httpx.AsyncClient(timeout=60) as client:
+        res = await client.post(
+            url,
+            json={
+                "system_instruction": {"parts": [{"text": system}]},
+                "contents": [{"parts": [{"text": prompt}]}],
+            },
+        )
+        res.raise_for_status()
+        data = res.json()
+        return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
-ai_service = AIService()
+async def _call_openai(prompt: str, system: str) -> str:
+    async with httpx.AsyncClient(timeout=60) as client:
+        res = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
+            json={
+                "model": "gpt-4o-mini",
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ],
+                "temperature": 0.4,
+            },
+        )
+        res.raise_for_status()
+        return res.json()["choices"][0]["message"]["content"]
+
+
+async def generate_text(prompt: str, system: str = "You are a helpful academic tutor.") -> str:
+    if settings.GROQ_API_KEY:
+        return await _call_groq(prompt, system)
+    if settings.GEMINI_API_KEY:
+        return await _call_gemini(prompt, system)
+    if settings.OPENAI_API_KEY:
+        return await _call_openai(prompt, system)
+    raise RuntimeError("No AI API key configured (set GROQ_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY)")
+
+
+async def generate_json(prompt: str, system: str = "Return strictly valid JSON.") -> Dict[str, Any]:
+    raw = await generate_text(prompt, system)
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE)
+    return json.loads(cleaned)

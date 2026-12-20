@@ -1,35 +1,53 @@
-from fastapi import APIRouter, HTTPException, Depends
-from datetime import datetime
-from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.database import get_db
-from app.auth import hash_password, verify_password, create_access_token, get_current_user
-from app.models.schemas import UserRegister, UserLogin
+from app.models.schemas import AuthResponse, LoginRequest, RegisterRequest, UserOut
 
-router = APIRouter()
+router = APIRouter(prefix="/auth", tags=["auth"])
 
-def _serialize(user: dict) -> dict:
-    return {"id": str(user["_id"]), "name": user["name"], "email": user["email"], "plan": user.get("plan", "free")}
 
-@router.post("/register")
-async def register(payload: UserRegister):
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+async def register(payload: RegisterRequest):
     db = get_db()
-    if await db.users.find_one({"email": payload.email}):
-        raise HTTPException(400, "Email already registered")
-    doc = {"name": payload.name, "email": payload.email, "password": hash_password(payload.password), "plan": "free", "created_at": datetime.utcnow().isoformat()}
-    result = await db.users.insert_one(doc)
-    doc["_id"] = result.inserted_id
-    token = create_access_token({"sub": str(result.inserted_id)})
-    return {"access_token": token, "token_type": "bearer", "user": _serialize(doc)}
+    email = payload.email.lower().strip()
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(status_code=400, detail="Email is already registered")
 
-@router.post("/login")
-async def login(payload: UserLogin):
+    doc = {
+        "name": payload.name.strip(),
+        "email": email,
+        "password_hash": hash_password(payload.password),
+    }
+    res = await db.users.insert_one(doc)
+    user_id = str(res.inserted_id)
+    token = create_access_token(user_id)
+    return AuthResponse(
+        access_token=token,
+        user=UserOut(id=user_id, name=doc["name"], email=doc["email"]),
+    )
+
+
+@router.post("/login", response_model=AuthResponse)
+async def login(payload: LoginRequest):
     db = get_db()
-    user = await db.users.find_one({"email": payload.email})
-    if not user or not verify_password(payload.password, user["password"]):
-        raise HTTPException(401, "Invalid email or password")
-    token = create_access_token({"sub": str(user["_id"])})
-    return {"access_token": token, "token_type": "bearer", "user": _serialize(user)}
+    email = payload.email.lower().strip()
+    user = await db.users.find_one({"email": email})
+    if not user or not verify_password(payload.password, user.get("password_hash", "")):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
 
-@router.get("/me")
+    user_id = str(user["_id"])
+    token = create_access_token(user_id)
+    return AuthResponse(
+        access_token=token,
+        user=UserOut(id=user_id, name=user["name"], email=user["email"]),
+    )
+
+
+@router.get("/me", response_model=UserOut)
 async def me(current_user=Depends(get_current_user)):
-    return _serialize(current_user)
+    return UserOut(
+        id=current_user["id"],
+        name=current_user["name"],
+        email=current_user["email"],
+    )

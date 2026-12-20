@@ -1,19 +1,24 @@
-from motor.motor_asyncio import AsyncIOMotorClient
+from typing import Optional
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from app.config import settings
 
-client: AsyncIOMotorClient = None
-db = None
+_client: Optional[AsyncIOMotorClient] = None
 
-async def connect_db():
-    global client, db
-    client = AsyncIOMotorClient(settings.MONGO_URI)
-    db = client[settings.DB_NAME]
-    print(f"✅ Connected to MongoDB: {settings.DB_NAME}")
 
-async def disconnect_db():
-    global client
-    if client:
-        client.close()
+async def connect_db() -> None:
+    global _client
+    if _client is None:
+        _client = AsyncIOMotorClient(settings.MONGO_URI)
 
-def get_db():
-    return db
+
+async def close_db() -> None:
+    global _client
+    if _client is not None:
+        _client.close()
+        _client = None
+
+
+def get_db() -> AsyncIOMotorDatabase:
+    if _client is None:
+        raise RuntimeError("Database client is not initialized")
+    return _client[settings.DB_NAME]
